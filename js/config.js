@@ -12,6 +12,7 @@ window.PlatformPainter.CONFIG = Object.freeze({
   HEIGHT: 720,
 
   // Timing
+  FIXED_DT: 1 / 120,
   MAX_DELTA: 0.05,
 
   // Playable arena boundaries (inside the decorative side/top walls)
@@ -100,14 +101,18 @@ window.PlatformPainter.CONFIG = Object.freeze({
     moveSpeed: 330,
     groundAccel: 2600,
     groundDecel: 2800,
-    airAccel: 1800,
+    turnMultiplier: 1.85,
+    airAccel: 1850,
     airDecel: 900,
     jumpForce: 680,
     jumpCutMultiplier: 0.5,
     coyoteTime: 0.09,
     jumpBufferTime: 0.1,
     gravity: 1600,
+    apexThreshold: 110,
+    apexGravityScale: 0.68,
     maxFallSpeed: 920,
+    landSquashDuration: 0.11,
     STATES: Object.freeze({
       IDLE: "idle",
       RUNNING: "running",

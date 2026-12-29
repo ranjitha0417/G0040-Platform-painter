@@ -23,6 +23,8 @@ window.PlatformPainter.Player = class Player {
 
     this.state = pCfg.STATES.IDLE;
     this.animTimer = 0;
+    this.landSquashTimer = 0;
+    this.lastLandedId = null;
     this.activeBrushColor = config.COLORS.swatches[0];
 
     // Lightweight footstep & landing dust particles
@@ -30,21 +32,25 @@ window.PlatformPainter.Player = class Player {
     this._dustCooldown = 0;
   }
 
-  update(dt, input, level) {
+  update(dt, input, level, camera) {
     const pCfg = this.config.PLAYER;
     const bounds = level.getBounds();
     const solids = level.getSolidRects();
     const wasOnGround = this.onGround;
+    const impactVy = this.vy;
 
-    // 1. Horizontal acceleration / deceleration
+    // 1. Horizontal acceleration, deceleration & snappy turn-around traction
     const moveLeft = input.isDown("ArrowLeft") || input.isDown("KeyA");
     const moveRight = input.isDown("ArrowRight") || input.isDown("KeyD");
     const dir = (moveRight ? 1 : 0) - (moveLeft ? 1 : 0);
 
-    const accel = this.onGround ? pCfg.groundAccel : pCfg.airAccel;
+    let accel = this.onGround ? pCfg.groundAccel : pCfg.airAccel;
     const decel = this.onGround ? pCfg.groundDecel : pCfg.airDecel;
 
     if (dir !== 0) {
+      if (this.vx !== 0 && Math.sign(this.vx) !== dir) {
+        accel *= pCfg.turnMultiplier;
+      }
       this.facing = dir;
       this.vx = this._moveToward(this.vx, dir * pCfg.moveSpeed, accel * dt);
     } else {
@@ -59,9 +65,9 @@ window.PlatformPainter.Player = class Player {
     }
 
     const jumpPressed =
-      input.wasPressed("Space") ||
-      input.wasPressed("ArrowUp") ||
-      input.wasPressed("KeyW");
+      input.consumePressed("Space") ||
+      input.consumePressed("ArrowUp") ||
+      input.consumePressed("KeyW");
 
     if (jumpPressed) {
       this.jumpBufferTimer = pCfg.jumpBufferTime;
@@ -74,6 +80,7 @@ window.PlatformPainter.Player = class Player {
       this.onGround = false;
       this.coyoteTimer = 0;
       this.jumpBufferTimer = 0;
+      this.landSquashTimer = 0;
       this._spawnDust(this.x + this.width / 2, this.y + this.height, 4);
     }
 
@@ -86,20 +93,35 @@ window.PlatformPainter.Player = class Player {
       this.vy = -pCfg.jumpForce * pCfg.jumpCutMultiplier;
     }
 
-    // 3. Apply gravity
-    this.vy = Math.min(this.vy + pCfg.gravity * dt, pCfg.maxFallSpeed);
+    // 3. Gravity with subtle apex hang-time near jump peak
+    const nearApex = !this.onGround && Math.abs(this.vy) < pCfg.apexThreshold;
+    const gravityScale = nearApex ? pCfg.apexGravityScale : 1;
+    this.vy = Math.min(this.vy + pCfg.gravity * gravityScale * dt, pCfg.maxFallSpeed);
 
     // 4. Horizontal movement & solid AABB collision resolution
     this.x += this.vx * dt;
     this._resolveHorizontalCollisions(solids, bounds);
 
-    // 5. Vertical movement & solid AABB collision resolution
+    // 5. Vertical movement & improved landing detection
+    const prevBottom = this.y + this.height;
     this.y += this.vy * dt;
     this.onGround = false;
-    this._resolveVerticalCollisions(solids, bounds);
+    const landedSolid = this._resolveVerticalCollisions(solids, bounds, prevBottom);
+
+    // Enforce strict arena containment
+    this._enforceBoundaries(bounds);
 
     if (!wasOnGround && this.onGround) {
-      this._spawnDust(this.x + this.width / 2, this.y + this.height, 3);
+      this.landSquashTimer = pCfg.landSquashDuration;
+      this.lastLandedId = landedSolid ? landedSolid.id : "ground";
+      this._spawnDust(this.x + this.width / 2, this.y + this.height, 4);
+      if (camera && impactVy > 650) {
+        camera.triggerShake(2.5, 0.08);
+      }
+    }
+
+    if (this.landSquashTimer > 0) {
+      this.landSquashTimer = Math.max(0, this.landSquashTimer - dt);
     }
 
     // 6. Update animation state
@@ -166,7 +188,9 @@ window.PlatformPainter.Player = class Player {
     }
   }
 
-  _resolveVerticalCollisions(solids, bounds) {
+  _resolveVerticalCollisions(solids, bounds, prevBottom) {
+    let landedSolid = null;
+
     if (this.y < bounds.top) {
       this.y = bounds.top;
       if (this.vy < 0) this.vy = 0;
@@ -179,10 +203,32 @@ window.PlatformPainter.Player = class Player {
         this.y = solid.y - this.height;
         this.vy = 0;
         this.onGround = true;
+        landedSolid = solid;
       } else {
         this.y = solid.y + solid.h;
         this.vy = 0;
       }
+    }
+
+    return landedSolid;
+  }
+
+  _enforceBoundaries(bounds) {
+    if (this.x < bounds.left) {
+      this.x = bounds.left;
+      if (this.vx < 0) this.vx = 0;
+    } else if (this.x + this.width > bounds.right) {
+      this.x = bounds.right - this.width;
+      if (this.vx > 0) this.vx = 0;
+    }
+
+    if (this.y < bounds.top) {
+      this.y = bounds.top;
+      if (this.vy < 0) this.vy = 0;
+    } else if (this.y + this.height > bounds.bottom) {
+      this.y = bounds.bottom - this.height;
+      if (this.vy > 0) this.vy = 0;
+      this.onGround = true;
     }
   }
 
@@ -271,6 +317,12 @@ window.PlatformPainter.Player = class Player {
       }
     }
 
+    if (this.landSquashTimer > 0) {
+      const t = this.landSquashTimer / PLAYER.landSquashDuration;
+      stretchX = 1 + 0.14 * t;
+      stretchY = 1 - 0.14 * t;
+    }
+
     ctx.save();
     ctx.translate(centerX, footY + bobY);
     ctx.scale(this.facing * stretchX, stretchY);
@@ -290,6 +342,12 @@ window.PlatformPainter.Player = class Player {
     ctx.fillStyle = "#fde68a";
     ctx.strokeStyle = ink;
     ctx.lineWidth = 2.5;
+    if (this.landSquashTimer > 0) {
+      const t = this.landSquashTimer / PLAYER.landSquashDuration;
+      stretchX = 1 + 0.14 * t;
+      stretchY = 1 - 0.14 * t;
+    }
+
     ctx.save();
     ctx.translate(-8, -26);
     ctx.rotate((-armSwing * 0.06));
@@ -368,6 +426,12 @@ window.PlatformPainter.Player = class Player {
     ctx.fillRect(-2, -54, 4, 3);
 
     // -- Front Arm & Paintbrush --
+    if (this.landSquashTimer > 0) {
+      const t = this.landSquashTimer / PLAYER.landSquashDuration;
+      stretchX = 1 + 0.14 * t;
+      stretchY = 1 - 0.14 * t;
+    }
+
     ctx.save();
     ctx.translate(9, -26);
     ctx.rotate(armSwing * 0.06);

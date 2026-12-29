@@ -61,6 +61,12 @@ window.PlatformPainter.Input = class Input {
     return this.justPressed.has(code);
   }
 
+  consumePressed(code) {
+    if (!this.justPressed.has(code)) return false;
+    this.justPressed.delete(code);
+    return true;
+  }
+
   endFrame() {
     this.justPressed.clear();
   }

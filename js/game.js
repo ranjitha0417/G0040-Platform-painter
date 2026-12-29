@@ -5,11 +5,12 @@
 window.PlatformPainter = window.PlatformPainter || {};
 
 window.PlatformPainter.Game = class Game {
-  constructor(canvas, config, input, level, player) {
+  constructor(canvas, config, input, camera, level, player) {
     this.canvas = canvas;
     this.ctx = canvas.getContext("2d");
     this.config = config;
     this.input = input;
+    this.camera = camera;
     this.level = level;
     this.player = player;
 
@@ -19,6 +20,7 @@ window.PlatformPainter.Game = class Game {
 
     this.lastTime = 0;
     this.elapsedTime = 0;
+    this._accumulator = 0;
     this.fps = 60;
     this._fpsFrames = 0;
     this._fpsTimer = 0;
@@ -52,8 +54,7 @@ window.PlatformPainter.Game = class Game {
       this.canvas.height = targetHeight;
     }
 
-    this.scaleX = this.canvas.width / this.config.WIDTH;
-    this.scaleY = this.canvas.height / this.config.HEIGHT;
+    this.camera.updateViewport(this.canvas.width, this.canvas.height);
   }
 
   start() {
@@ -99,15 +100,27 @@ window.PlatformPainter.Game = class Game {
     }
 
     this.level.update(dt);
-    this.player.update(dt, this.input, this.level);
+    this.camera.update(dt);
 
-    // Future phases: platform painting, collision checks, scoring
+    // Fixed-timestep physics accumulator for deterministic movement & collisions
+    const fixedDt = this.config.FIXED_DT;
+    this._accumulator += dt;
+    while (this._accumulator >= fixedDt) {
+      this.player.update(fixedDt, this.input, this.level, this.camera);
+      this._accumulator -= fixedDt;
+    }
+
+    // Future phases: platform painting, scoring
   }
 
   render() {
     const ctx = this.ctx;
     ctx.save();
-    ctx.setTransform(this.scaleX, 0, 0, this.scaleY, 0, 0);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+
+    // Keep the entire 1280x720 level framed on one screen
+    this.camera.apply(ctx);
 
     // Disable smoothing for crisp pixel/cartoon edges
     ctx.imageSmoothingEnabled = false;
