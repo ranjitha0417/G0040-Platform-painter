@@ -137,6 +137,7 @@ window.PlatformPainter.Level = class Level {
   }
 
   checkExitReached(player) {
+    if (!player.onGround) return false;
     return this._rectsOverlap(
       { x: player.x, y: player.y, w: player.width, h: player.height },
       this.exitPoint

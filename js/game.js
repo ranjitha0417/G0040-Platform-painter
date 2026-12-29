@@ -31,6 +31,7 @@ window.PlatformPainter.Game = class Game {
 
     this.lastTime = 0;
     this.elapsedTime = 0;
+    this.levelTime = 0;
     this._accumulator = 0;
     this.fps = 60;
     this._fpsFrames = 0;
@@ -85,6 +86,7 @@ window.PlatformPainter.Game = class Game {
     this.player.onGround = false;
     this.player.state = pCfg.STATES.IDLE;
     this.state = this.config.STATES.PLAYING;
+    this.levelTime = 0;
     this.tutorialStepIndex = 0;
     this._tutorialStepTimer = 0;
   }
@@ -122,9 +124,19 @@ window.PlatformPainter.Game = class Game {
   }
 
   _handlePaintingInput() {
-    // Press R to reset Level 1 (platforms, ink, and player position)
-    if (this.input.consumePressed("KeyR")) {
+    // Press R (or Enter when won) to reset/replay Level 1
+    if (
+      this.input.consumePressed("KeyR") ||
+      (this.state === this.config.STATES.WON && this.input.consumePressed("Enter"))
+    ) {
       this._resetLevel();
+      return;
+    }
+
+    if (this.state === this.config.STATES.WON) {
+      if (this.input.consumePointerPress()) {
+        this._resetLevel();
+      }
       return;
     }
 
@@ -299,6 +311,7 @@ window.PlatformPainter.Game = class Game {
 
     // Fixed-timestep physics accumulator for deterministic movement & collisions
     if (this.state === this.config.STATES.PLAYING) {
+      this.levelTime += dt;
       const fixedDt = this.config.FIXED_DT;
       this._accumulator += dt;
       while (this._accumulator >= fixedDt) {
@@ -480,10 +493,12 @@ window.PlatformPainter.Game = class Game {
 
   _drawWinOverlay(ctx) {
     const { WIDTH, HEIGHT, COLORS, LEVEL_NAME } = this.config;
-    const cardW = 460;
-    const cardH = 180;
+    const cardW = 500;
+    const cardH = 200;
     const cardX = Math.round((WIDTH - cardW) / 2);
     const cardY = Math.round((HEIGHT - cardH) / 2);
+    const paintedGaps = this.level.getPaintedSlotCount();
+    const totalGaps = this.level.getMissingPlatforms().length;
 
     ctx.fillStyle = "rgba(15, 23, 42, 0.55)";
     ctx.fillRect(0, 0, WIDTH, HEIGHT);
@@ -500,19 +515,23 @@ window.PlatformPainter.Game = class Game {
 
     ctx.font = '800 32px "Segoe UI", system-ui, sans-serif';
     ctx.fillStyle = "#34d399";
-    ctx.fillText("LEVEL COMPLETE!", WIDTH / 2, cardY + 52);
-
-    ctx.font = '700 15px "Cascadia Mono", "Consolas", monospace';
-    ctx.fillStyle = COLORS.hudText;
-    ctx.fillText(
-      `${LEVEL_NAME} · INK LEFT ${this.ink}/${this.maxInk}`,
-      WIDTH / 2,
-      cardY + 98
-    );
+    ctx.fillText("LEVEL 1 COMPLETE!", WIDTH / 2, cardY + 46);
 
     ctx.font = '600 14px "Segoe UI", system-ui, sans-serif';
     ctx.fillStyle = COLORS.hudMuted;
-    ctx.fillText("Press R to Replay Level 1", WIDTH / 2, cardY + 138);
+    ctx.fillText(`${LEVEL_NAME} · Safely Reached the Exit`, WIDTH / 2, cardY + 80);
+
+    ctx.font = '700 13px "Cascadia Mono", "Consolas", monospace';
+    ctx.fillStyle = COLORS.hudText;
+    ctx.fillText(
+      `TIME ${this.levelTime.toFixed(1)}s  ·  PAINTED ${paintedGaps}/${totalGaps}  ·  INK ${this.ink}/${this.maxInk}`,
+      WIDTH / 2,
+      cardY + 118
+    );
+
+    ctx.font = '600 14px "Segoe UI", system-ui, sans-serif';
+    ctx.fillStyle = "#fbbf24";
+    ctx.fillText("Press R, Enter, or Click to Replay", WIDTH / 2, cardY + 160);
   }
 
   _drawInkHud(ctx, x, y, w) {
