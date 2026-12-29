@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Platform Painter</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <main class="game-shell" aria-label="Platform Painter Game">
+    <div class="canvas-frame">
+      <canvas
+        id="gameCanvas"
+        width="1280"
+        height="720"
+        aria-label="Platform Painter 2D game canvas"
+      >
+        Your browser does not support the HTML5 Canvas element.
+      </canvas>
+    </div>
+  </main>
+
+  <!-- Load scripts in dependency order (works over both file:// and HTTP) -->
+  <script src="js/config.js"></script>
+  <script src="js/input.js"></script>
+  <script src="js/game.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>
