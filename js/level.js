@@ -19,15 +19,28 @@ window.PlatformPainter.Level = class Level {
       paintColor: null,
     };
 
-    // Clone platform definitions so each has mutable state for future painting
-    this.platforms = config.PLATFORMS.map((p) => ({
+    this.levelIndex = 0;
+    this.paintSplashes = [];
+    this.clouds = this._createClouds();
+
+    this.loadLevel(0);
+  }
+
+  loadLevel(index) {
+    const levels = this.config.LEVELS;
+    const safeIndex = Math.max(0, Math.min(index, levels.length - 1));
+    const def = levels[safeIndex];
+
+    this.levelIndex = safeIndex;
+    this.levelDef = def;
+
+    this.platforms = def.platforms.map((p) => ({
       ...p,
       painted: false,
       paintColor: null,
     }));
 
-    // Intentional gaps where missing platforms can be painted into existence
-    this.missingPlatforms = config.MISSING_PLATFORMS.map((m) => ({
+    this.missingPlatforms = def.missingPlatforms.map((m) => ({
       ...m,
       painted: false,
       paintColor: null,
@@ -35,10 +48,15 @@ window.PlatformPainter.Level = class Level {
       hovered: false,
     }));
 
-    this.tutorialSigns = config.TUTORIAL_SIGNS || [];
-    this.exitPoint = { ...config.EXIT_POINT };
+    this.hazards = (def.hazards || []).map((h) => ({
+      ...h,
+      dir: 1,
+      angle: 0,
+    }));
+
+    this.tutorialSigns = def.tutorialSigns || [];
+    this.exitPoint = { ...def.exitPoint };
     this.paintSplashes = [];
-    this.clouds = this._createClouds();
   }
 
   _createClouds() {
@@ -144,6 +162,43 @@ window.PlatformPainter.Level = class Level {
     );
   }
 
+  checkHazardHit(player) {
+    const pad = 4;
+    const playerBox = {
+      x: player.x + pad,
+      y: player.y + pad,
+      w: player.width - pad * 2,
+      h: player.height - pad * 2,
+    };
+
+    return this.hazards.some((h) =>
+      this._rectsOverlap(playerBox, {
+        x: h.x + 3,
+        y: h.y + 3,
+        w: h.w - 6,
+        h: h.h - 6,
+      })
+    );
+  }
+
+  triggerFailSplash(player) {
+    const colors = ["#e11d48", "#fb7185", "#fbbf24", "#ffffff"];
+    const cx = player.x + player.width / 2;
+    const cy = player.y + player.height / 2;
+    for (let i = 0; i < 26; i++) {
+      this.paintSplashes.push({
+        x: cx,
+        y: cy,
+        vx: (Math.random() - 0.5) * 260,
+        vy: -90 - Math.random() * 190,
+        size: 4 + Math.floor(Math.random() * 5),
+        color: colors[i % colors.length],
+        life: 0.45 + Math.random() * 0.3,
+        maxLife: 0.75,
+      });
+    }
+  }
+
   triggerGoalConfetti() {
     const { COLORS } = this.config;
     const ex = this.exitPoint;
@@ -193,6 +248,29 @@ window.PlatformPainter.Level = class Level {
       }
     }
 
+    for (const h of this.hazards) {
+      if (h.axis === "y") {
+        h.y += h.speed * h.dir * dt;
+        if (h.y <= h.minY) {
+          h.y = h.minY;
+          h.dir = 1;
+        } else if (h.y + h.h >= h.maxY) {
+          h.y = h.maxY - h.h;
+          h.dir = -1;
+        }
+      } else {
+        h.x += h.speed * h.dir * dt;
+        if (h.x <= h.minX) {
+          h.x = h.minX;
+          h.dir = 1;
+        } else if (h.x + h.w >= h.maxX) {
+          h.x = h.maxX - h.w;
+          h.dir = -1;
+        }
+      }
+      h.angle += h.dir * dt * 6;
+    }
+
     if (pointer) {
       const hoveredSlot = pointer.inside
         ? this.getPaintableSlotAt(pointer.x, pointer.y)
@@ -209,6 +287,7 @@ window.PlatformPainter.Level = class Level {
     this._drawTutorialSigns(ctx);
     this._drawPlatforms(ctx);
     this._drawMissingPlatforms(ctx, elapsedTime, activeColor, hasEnoughInk);
+    this._drawHazards(ctx);
     this._drawExitPoint(ctx, elapsedTime);
     this._drawPaintSplashes(ctx);
     this._drawBoundaries(ctx);
@@ -579,6 +658,68 @@ window.PlatformPainter.Level = class Level {
     ctx.lineWidth = 3;
     ctx.strokeStyle = COLORS.ink;
     ctx.strokeRect(p.x + 1.5, p.y + 1.5, p.w - 3, p.h - 3);
+  }
+
+  _drawHazards(ctx) {
+    const { COLORS } = this.config;
+
+    for (const h of this.hazards) {
+      const cx = h.x + h.w / 2;
+      const cy = h.y + h.h / 2;
+
+      // Dotted patrol track so the player can read the hazard's path
+      ctx.save();
+      ctx.strokeStyle = "rgba(28, 27, 46, 0.25)";
+      ctx.lineWidth = 2;
+      ctx.setLineDash([4, 6]);
+      ctx.beginPath();
+      if (h.axis === "y") {
+        ctx.moveTo(cx, h.minY + h.h / 2);
+        ctx.lineTo(cx, h.maxY - h.h / 2);
+      } else {
+        ctx.moveTo(h.minX + h.w / 2, cy);
+        ctx.lineTo(h.maxX - h.w / 2, cy);
+      }
+      ctx.stroke();
+      ctx.restore();
+
+      // Spinning spike drone
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(h.angle);
+
+      const r = h.w / 2;
+      ctx.fillStyle = "#e11d48";
+      ctx.strokeStyle = COLORS.ink;
+      ctx.lineWidth = 2.5;
+
+      // Outer 4-point saw spikes
+      ctx.beginPath();
+      for (let i = 0; i < 8; i++) {
+        const a = (i * Math.PI) / 4;
+        const rad = i % 2 === 0 ? r + 3 : r - 4;
+        const px = Math.cos(a) * rad;
+        const py = Math.sin(a) * rad;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Inner core
+      ctx.fillStyle = "#1c1b2e";
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.48, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Angry glowing eyes
+      ctx.fillStyle = "#fde047";
+      ctx.fillRect(-5, -2, 3, 3);
+      ctx.fillRect(2, -2, 3, 3);
+
+      ctx.restore();
+    }
   }
 
   /* ------------------------------------------------------------------------

@@ -72,6 +72,12 @@ window.PlatformPainter.Game = class Game {
     this.player.activeBrushColor = this.activeColor;
   }
 
+  _loadLevel(index) {
+    this.level.loadLevel(index);
+    this.maxInk = this.level.levelDef.inkMax || this.config.INK.max;
+    this._resetLevel();
+  }
+
   _resetLevel() {
     const pCfg = this.config.PLAYER;
     this.level.resetMissingPlatforms();
@@ -123,19 +129,39 @@ window.PlatformPainter.Game = class Game {
     }
   }
 
+  _advanceOrReplay() {
+    const nextIndex = this.level.levelIndex + 1;
+    if (nextIndex < this.config.LEVELS.length) {
+      this._loadLevel(nextIndex);
+    } else {
+      this._loadLevel(0);
+    }
+  }
+
   _handlePaintingInput() {
-    // Press R (or Enter when won) to reset/replay Level 1
-    if (
-      this.input.consumePressed("KeyR") ||
-      (this.state === this.config.STATES.WON && this.input.consumePressed("Enter"))
-    ) {
+    // Press L to cycle between levels anytime
+    if (this.input.consumePressed("KeyL")) {
+      const next = (this.level.levelIndex + 1) % this.config.LEVELS.length;
+      this._loadLevel(next);
+      return;
+    }
+
+    // Press R to reset current level
+    if (this.input.consumePressed("KeyR")) {
       this._resetLevel();
       return;
     }
 
-    if (this.state === this.config.STATES.WON) {
-      if (this.input.consumePointerPress()) {
+    if (this.state === this.config.STATES.FAILED) {
+      if (this.input.consumePressed("Enter") || this.input.consumePointerPress()) {
         this._resetLevel();
+      }
+      return;
+    }
+
+    if (this.state === this.config.STATES.WON) {
+      if (this.input.consumePressed("Enter") || this.input.consumePointerPress()) {
+        this._advanceOrReplay();
       }
       return;
     }
@@ -305,7 +331,9 @@ window.PlatformPainter.Game = class Game {
     }
 
     this._handlePaintingInput();
-    this._updateTutorial(dt);
+    if (this.level.levelIndex === 0) {
+      this._updateTutorial(dt);
+    }
     this.level.update(dt, this.input.pointer);
     this.camera.update(dt);
 
@@ -317,6 +345,15 @@ window.PlatformPainter.Game = class Game {
       while (this._accumulator >= fixedDt) {
         this.player.update(fixedDt, this.input, this.level, this.camera);
         this._accumulator -= fixedDt;
+
+        if (this.level.checkHazardHit(this.player)) {
+          this.state = this.config.STATES.FAILED;
+          this.player.vx = 0;
+          this.player.vy = 0;
+          this.level.triggerFailSplash(this.player);
+          this.camera.triggerShake(5.5, 0.22);
+          break;
+        }
 
         if (this.level.checkExitReached(this.player)) {
           this.state = this.config.STATES.WON;
@@ -348,10 +385,14 @@ window.PlatformPainter.Game = class Game {
 
     const hasEnoughInk = this.ink >= this.config.INK.costPerPlatform;
     this.level.render(ctx, this.elapsedTime, this.activeColor, hasEnoughInk);
-    this.player.render(ctx);
+    if (this.state !== this.config.STATES.FAILED) {
+      this.player.render(ctx);
+    }
     this._drawHud(ctx);
     if (this.state === this.config.STATES.WON) {
       this._drawWinOverlay(ctx);
+    } else if (this.state === this.config.STATES.FAILED) {
+      this._drawFailOverlay(ctx);
     }
     this._drawPointerReticle(ctx);
 
@@ -402,7 +443,7 @@ window.PlatformPainter.Game = class Game {
     ctx.fillStyle = COLORS.hudMuted;
     ctx.textAlign = "center";
     ctx.fillText(
-      `${this.config.LEVEL_NAME} · ${paintedGaps}/${totalGaps} · ${this.fps} FPS`,
+      `${this.level.levelDef.name} · ${paintedGaps}/${totalGaps} · ${this.fps} FPS`,
       infoX + infoW / 2,
       badgeY + badgeH / 2 + 1
     );
@@ -434,8 +475,12 @@ window.PlatformPainter.Game = class Game {
     // Ink meter pill below top-left title badge
     this._drawInkHud(ctx, badgeX, badgeY + badgeH + 8, badgeW);
 
-    // Bottom-center tutorial banner inside the ground strip
-    if (!this.tutorialDismissed && this.state === this.config.STATES.PLAYING) {
+    // Bottom-center tutorial banner on Level 1
+    if (
+      this.level.levelIndex === 0 &&
+      !this.tutorialDismissed &&
+      this.state === this.config.STATES.PLAYING
+    ) {
       this._drawTutorialBanner(ctx);
     }
   }
@@ -480,8 +525,8 @@ window.PlatformPainter.Game = class Game {
       ctx.fillStyle = done
         ? "#34d399"
         : active
-        ? this.activeColor
-        : "rgba(148, 163, 184, 0.35)";
+          ? this.activeColor
+          : "rgba(148, 163, 184, 0.35)";
       ctx.fillRect(dotStartX + i * 14, boxY + 16, 8, 8);
     }
 
@@ -492,13 +537,15 @@ window.PlatformPainter.Game = class Game {
   }
 
   _drawWinOverlay(ctx) {
-    const { WIDTH, HEIGHT, COLORS, LEVEL_NAME } = this.config;
+    const { WIDTH, HEIGHT, COLORS } = this.config;
     const cardW = 500;
     const cardH = 200;
     const cardX = Math.round((WIDTH - cardW) / 2);
     const cardY = Math.round((HEIGHT - cardH) / 2);
     const paintedGaps = this.level.getPaintedSlotCount();
     const totalGaps = this.level.getMissingPlatforms().length;
+    const levelNum = this.level.levelDef.id;
+    const hasNext = this.level.levelIndex + 1 < this.config.LEVELS.length;
 
     ctx.fillStyle = "rgba(15, 23, 42, 0.55)";
     ctx.fillRect(0, 0, WIDTH, HEIGHT);
@@ -515,11 +562,11 @@ window.PlatformPainter.Game = class Game {
 
     ctx.font = '800 32px "Segoe UI", system-ui, sans-serif';
     ctx.fillStyle = "#34d399";
-    ctx.fillText("LEVEL 1 COMPLETE!", WIDTH / 2, cardY + 46);
+    ctx.fillText(`LEVEL ${levelNum} COMPLETE!`, WIDTH / 2, cardY + 46);
 
     ctx.font = '600 14px "Segoe UI", system-ui, sans-serif';
     ctx.fillStyle = COLORS.hudMuted;
-    ctx.fillText(`${LEVEL_NAME} · Safely Reached the Exit`, WIDTH / 2, cardY + 80);
+    ctx.fillText(`${this.level.levelDef.name} · Safely Reached the Exit`, WIDTH / 2, cardY + 80);
 
     ctx.font = '700 13px "Cascadia Mono", "Consolas", monospace';
     ctx.fillStyle = COLORS.hudText;
@@ -531,7 +578,58 @@ window.PlatformPainter.Game = class Game {
 
     ctx.font = '600 14px "Segoe UI", system-ui, sans-serif';
     ctx.fillStyle = "#fbbf24";
-    ctx.fillText("Press R, Enter, or Click to Replay", WIDTH / 2, cardY + 160);
+    ctx.fillText(
+      hasNext
+        ? "Enter / Click: Next Level (Level 2)  ·  R: Replay"
+        : "Enter / Click: Play Again (Level 1)  ·  R: Replay",
+      WIDTH / 2,
+      cardY + 160
+    );
+  }
+
+  _drawFailOverlay(ctx) {
+    const { WIDTH, HEIGHT, COLORS } = this.config;
+    const cardW = 500;
+    const cardH = 195;
+    const cardX = Math.round((WIDTH - cardW) / 2);
+    const cardY = Math.round((HEIGHT - cardH) / 2);
+
+    ctx.fillStyle = "rgba(15, 23, 42, 0.58)";
+    ctx.fillRect(0, 0, WIDTH, HEIGHT);
+
+    ctx.fillStyle = COLORS.hudBg;
+    this._roundRect(ctx, cardX, cardY, cardW, cardH, 14);
+    ctx.fill();
+    ctx.lineWidth = 3.5;
+    ctx.strokeStyle = "#e11d48";
+    ctx.stroke();
+
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+
+    ctx.font = '800 32px "Segoe UI", system-ui, sans-serif';
+    ctx.fillStyle = "#fb7185";
+    ctx.fillText("CAUGHT BY A HAZARD!", WIDTH / 2, cardY + 46);
+
+    ctx.font = '600 14px "Segoe UI", system-ui, sans-serif';
+    ctx.fillStyle = COLORS.hudMuted;
+    ctx.fillText(
+      "Adapt your painting route or time your jump past the drones",
+      WIDTH / 2,
+      cardY + 84
+    );
+
+    ctx.font = '700 13px "Cascadia Mono", "Consolas", monospace';
+    ctx.fillStyle = COLORS.hudText;
+    ctx.fillText(
+      `${this.level.levelDef.name}  ·  TIME ${this.levelTime.toFixed(1)}s`,
+      WIDTH / 2,
+      cardY + 118
+    );
+
+    ctx.font = '600 14px "Segoe UI", system-ui, sans-serif';
+    ctx.fillStyle = "#fbbf24";
+    ctx.fillText("Press R, Enter, or Click to Retry", WIDTH / 2, cardY + 158);
   }
 
   _drawInkHud(ctx, x, y, w) {

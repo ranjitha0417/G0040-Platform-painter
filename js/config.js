@@ -89,29 +89,62 @@ window.PlatformPainter.CONFIG = Object.freeze({
     hudMuted: "#cbd5e1",
   }),
 
-  // Level 1: "The First Brush" — safe platforms, simple gaps, tutorial & exit
-  LEVEL_NAME: "LVL 1: THE FIRST BRUSH",
-
-  PLATFORMS: Object.freeze([
-    { id: "p1", x: 185, y: 520, w: 190, h: 28 },
-    { id: "p2", x: 615, y: 425, w: 210, h: 28 },
-    { id: "p3", x: 1025, y: 315, w: 190, h: 28 },
-    { id: "p4", x: 520, y: 195, w: 250, h: 28 },
-  ]),
-
-  // Simple, structured gaps leading from start to the exit platform
-  MISSING_PLATFORMS: Object.freeze([
-    { id: "m1", x: 420, y: 470, w: 150, h: 26, label: "First Gap" },
-    { id: "m2", x: 855, y: 368, w: 145, h: 26, label: "Second Gap" },
-    { id: "m3", x: 815, y: 248, w: 160, h: 26, label: "Final Gap" },
-    { id: "m4", x: 565, y: 310, w: 145, h: 26, label: "Shortcut Gap" },
-  ]),
-
-  TUTORIAL_SIGNS: Object.freeze([
-    { x: 115, y: 624, title: "MOVE & JUMP", body: "A/D + SPACE" },
-    { x: 280, y: 520, title: "PAINT GAPS", body: "CLICK DASHED SLOT" },
-    { x: 720, y: 425, title: "WATCH INK", body: "-25 INK / BLOCK" },
-    { x: 1120, y: 315, title: "REACH GOAL", body: "PRESS R TO RESET" },
+  // Multi-level definitions
+  LEVELS: Object.freeze([
+    {
+      id: 1,
+      name: "LVL 1: THE FIRST BRUSH",
+      inkMax: 100,
+      platforms: [
+        { id: "p1", x: 185, y: 520, w: 190, h: 28 },
+        { id: "p2", x: 615, y: 425, w: 210, h: 28 },
+        { id: "p3", x: 1025, y: 315, w: 190, h: 28 },
+        { id: "p4", x: 520, y: 195, w: 250, h: 28 },
+      ],
+      missingPlatforms: [
+        { id: "m1", x: 420, y: 470, w: 150, h: 26, label: "First Gap" },
+        { id: "m2", x: 855, y: 368, w: 145, h: 26, label: "Second Gap" },
+        { id: "m3", x: 815, y: 248, w: 160, h: 26, label: "Final Gap" },
+        { id: "m4", x: 565, y: 310, w: 145, h: 26, label: "Shortcut Gap" },
+      ],
+      hazards: [],
+      tutorialSigns: [
+        { x: 115, y: 624, title: "MOVE & JUMP", body: "A/D + SPACE" },
+        { x: 280, y: 520, title: "PAINT GAPS", body: "CLICK DASHED SLOT" },
+        { x: 720, y: 425, title: "WATCH INK", body: "-25 INK / BLOCK" },
+        { x: 1120, y: 315, title: "REACH GOAL", body: "PRESS R TO RESET" },
+      ],
+      exitPoint: { x: 623, y: 135, w: 44, h: 60 },
+    },
+    {
+      id: 2,
+      name: "LVL 2: HAZARD RUSH",
+      inkMax: 100,
+      platforms: [
+        { id: "p1", x: 110, y: 520, w: 135, h: 26 },
+        { id: "p2", x: 535, y: 430, w: 150, h: 26 },
+        { id: "p3", x: 980, y: 340, w: 170, h: 26 },
+        { id: "p4", x: 500, y: 220, w: 175, h: 26 },
+        { id: "p5", x: 65, y: 160, w: 165, h: 28 },
+      ],
+      missingPlatforms: [
+        { id: "m1", x: 295, y: 475, w: 185, h: 26, label: "Wide Gap 1" },
+        { id: "m2", x: 740, y: 385, w: 185, h: 26, label: "Wide Gap 2" },
+        { id: "m3", x: 755, y: 270, w: 175, h: 26, label: "Switchback Gap" },
+        { id: "m4", x: 270, y: 185, w: 180, h: 26, label: "Final Wide Gap" },
+        { id: "m5", x: 300, y: 320, w: 170, h: 26, label: "Mid Shortcut" },
+      ],
+      hazards: [
+        { id: "h1", x: 360, y: 590, w: 32, h: 32, minX: 310, maxX: 960, speed: 175, axis: "x" },
+        { id: "h2", x: 640, y: 332, w: 30, h: 30, minX: 460, maxX: 890, speed: 155, axis: "x" },
+        { id: "h3", x: 345, y: 120, w: 28, h: 28, minY: 112, maxY: 265, speed: 115, axis: "y" },
+      ],
+      tutorialSigns: [
+        { x: 105, y: 624, title: "HAZARD RUSH", body: "ADAPT & DODGE DRONES" },
+        { x: 1065, y: 340, title: "SWITCHBACK", body: "OR TRY MID SHORTCUT" },
+      ],
+      exitPoint: { x: 125, y: 100, w: 44, h: 60 },
+    },
   ]),
 
   TUTORIAL_STEPS: Object.freeze([
@@ -136,13 +169,6 @@ window.PlatformPainter.CONFIG = Object.freeze({
       message: "Each platform costs 25 Ink (top-left meter). Reach GOAL — press R to reset!",
     },
   ]),
-
-  EXIT_POINT: Object.freeze({
-    x: 623,
-    y: 135,
-    w: 44,
-    h: 60,
-  }),
 
   // Player character configuration
   PLAYER: Object.freeze({
@@ -183,5 +209,6 @@ window.PlatformPainter.CONFIG = Object.freeze({
     PLAYING: "playing",
     PAUSED: "paused",
     WON: "won",
+    FAILED: "failed",
   }),
 });
