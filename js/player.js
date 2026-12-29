@@ -18,12 +18,14 @@ window.PlatformPainter.Player = class Player {
     this.vy = 0;
     this.facing = 1; // 1 = right, -1 = left
     this.onGround = false;
+    this.coyoteTimer = 0;
+    this.jumpBufferTimer = 0;
 
     this.state = pCfg.STATES.IDLE;
     this.animTimer = 0;
     this.activeBrushColor = config.COLORS.swatches[0];
 
-    // Lightweight footstep dust particles while running
+    // Lightweight footstep & landing dust particles
     this.dustPuffs = [];
     this._dustCooldown = 0;
   }
@@ -31,80 +33,79 @@ window.PlatformPainter.Player = class Player {
   update(dt, input, level) {
     const pCfg = this.config.PLAYER;
     const bounds = level.getBounds();
+    const solids = level.getSolidRects();
+    const wasOnGround = this.onGround;
 
-    // 1. Horizontal input
+    // 1. Horizontal acceleration / deceleration
     const moveLeft = input.isDown("ArrowLeft") || input.isDown("KeyA");
     const moveRight = input.isDown("ArrowRight") || input.isDown("KeyD");
     const dir = (moveRight ? 1 : 0) - (moveLeft ? 1 : 0);
 
-    this.vx = dir * pCfg.moveSpeed;
+    const accel = this.onGround ? pCfg.groundAccel : pCfg.airAccel;
+    const decel = this.onGround ? pCfg.groundDecel : pCfg.airDecel;
+
     if (dir !== 0) {
       this.facing = dir;
+      this.vx = this._moveToward(this.vx, dir * pCfg.moveSpeed, accel * dt);
+    } else {
+      this.vx = this._moveToward(this.vx, 0, decel * dt);
     }
 
-    // 2. Jump input
+    // 2. Coyote time & jump buffering
+    if (this.onGround) {
+      this.coyoteTimer = pCfg.coyoteTime;
+    } else {
+      this.coyoteTimer = Math.max(0, this.coyoteTimer - dt);
+    }
+
     const jumpPressed =
       input.wasPressed("Space") ||
       input.wasPressed("ArrowUp") ||
       input.wasPressed("KeyW");
 
-    if (jumpPressed && this.onGround) {
+    if (jumpPressed) {
+      this.jumpBufferTimer = pCfg.jumpBufferTime;
+    } else {
+      this.jumpBufferTimer = Math.max(0, this.jumpBufferTimer - dt);
+    }
+
+    if (this.jumpBufferTimer > 0 && this.coyoteTimer > 0) {
       this.vy = -pCfg.jumpForce;
       this.onGround = false;
+      this.coyoteTimer = 0;
+      this.jumpBufferTimer = 0;
       this._spawnDust(this.x + this.width / 2, this.y + this.height, 4);
+    }
+
+    // Variable jump height when releasing jump key early
+    const jumpHeld =
+      input.isDown("Space") ||
+      input.isDown("ArrowUp") ||
+      input.isDown("KeyW");
+    if (!jumpHeld && this.vy < -pCfg.jumpForce * pCfg.jumpCutMultiplier) {
+      this.vy = -pCfg.jumpForce * pCfg.jumpCutMultiplier;
     }
 
     // 3. Apply gravity
     this.vy = Math.min(this.vy + pCfg.gravity * dt, pCfg.maxFallSpeed);
 
-    // 4. Horizontal movement & arena wall clamping
+    // 4. Horizontal movement & solid AABB collision resolution
     this.x += this.vx * dt;
-    if (this.x < bounds.left) {
-      this.x = bounds.left;
-    } else if (this.x + this.width > bounds.right) {
-      this.x = bounds.right - this.width;
-    }
+    this._resolveHorizontalCollisions(solids, bounds);
 
-    // 5. Vertical movement & solid/platform collision
-    const prevBottom = this.y + this.height;
+    // 5. Vertical movement & solid AABB collision resolution
     this.y += this.vy * dt;
     this.onGround = false;
+    this._resolveVerticalCollisions(solids, bounds);
 
-    // Ceiling collision
-    if (this.y < bounds.top) {
-      this.y = bounds.top;
-      if (this.vy < 0) this.vy = 0;
-    }
-
-    // Ground collision
-    const ground = level.getGroundRect();
-    if (this.y + this.height >= ground.y) {
-      this.y = ground.y - this.height;
-      this.vy = 0;
-      this.onGround = true;
-    }
-
-    // Floating platforms (one-way top landing when falling)
-    if (!this.onGround && this.vy >= 0) {
-      for (const plat of level.getPlatforms()) {
-        const overlapsX =
-          this.x + this.width > plat.x + 4 && this.x < plat.x + plat.w - 4;
-        const crossedTop =
-          prevBottom <= plat.y + 6 && this.y + this.height >= plat.y;
-
-        if (overlapsX && crossedTop) {
-          this.y = plat.y - this.height;
-          this.vy = 0;
-          this.onGround = true;
-          break;
-        }
-      }
+    if (!wasOnGround && this.onGround) {
+      this._spawnDust(this.x + this.width / 2, this.y + this.height, 3);
     }
 
     // 6. Update animation state
     const nextState = !this.onGround
       ? pCfg.STATES.JUMPING
-      : Math.abs(this.vx) > 5
+      : Math.abs(this.vx) > 15
       ? pCfg.STATES.RUNNING
       : pCfg.STATES.IDLE;
 
@@ -127,6 +128,62 @@ window.PlatformPainter.Player = class Player {
     }
 
     this._updateDust(dt);
+  }
+
+  _moveToward(current, target, maxDelta) {
+    if (Math.abs(target - current) <= maxDelta) return target;
+    return current + Math.sign(target - current) * maxDelta;
+  }
+
+  _aabbOverlaps(rect) {
+    return (
+      this.x < rect.x + rect.w &&
+      this.x + this.width > rect.x &&
+      this.y < rect.y + rect.h &&
+      this.y + this.height > rect.y
+    );
+  }
+
+  _resolveHorizontalCollisions(solids, bounds) {
+    if (this.x < bounds.left) {
+      this.x = bounds.left;
+      this.vx = 0;
+    } else if (this.x + this.width > bounds.right) {
+      this.x = bounds.right - this.width;
+      this.vx = 0;
+    }
+
+    for (const solid of solids) {
+      if (!this._aabbOverlaps(solid)) continue;
+
+      if (this.vx > 0) {
+        this.x = solid.x - this.width;
+        this.vx = 0;
+      } else if (this.vx < 0) {
+        this.x = solid.x + solid.w;
+        this.vx = 0;
+      }
+    }
+  }
+
+  _resolveVerticalCollisions(solids, bounds) {
+    if (this.y < bounds.top) {
+      this.y = bounds.top;
+      if (this.vy < 0) this.vy = 0;
+    }
+
+    for (const solid of solids) {
+      if (!this._aabbOverlaps(solid)) continue;
+
+      if (this.vy >= 0) {
+        this.y = solid.y - this.height;
+        this.vy = 0;
+        this.onGround = true;
+      } else {
+        this.y = solid.y + solid.h;
+        this.vy = 0;
+      }
+    }
   }
 
   _spawnDust(x, y, count) {
