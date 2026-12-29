@@ -64,15 +64,26 @@ window.PlatformPainter.Level = class Level {
     return this.missingPlatforms;
   }
 
-  getPaintableSlotAt(x, y, padding = 10) {
+  getPaintableSlotAt(x, y) {
     return (
       this.missingPlatforms.find(
-        (m) =>
-          x >= m.x - padding &&
-          x <= m.x + m.w + padding &&
-          y >= m.y - padding &&
-          y <= m.y + m.h + padding
+        (m) => x >= m.x && x <= m.x + m.w && y >= m.y && y <= m.y + m.h
       ) || null
+    );
+  }
+
+  _rectsOverlap(a, b) {
+    return (
+      a.x < b.x + b.w &&
+      a.x + a.w > b.x &&
+      a.y < b.y + b.h &&
+      a.y + a.h > b.y
+    );
+  }
+
+  _overlapsAnySolid(candidate) {
+    return this.getSolidRects().some(
+      (solid) => solid.id !== candidate.id && this._rectsOverlap(candidate, solid)
     );
   }
 
@@ -81,7 +92,9 @@ window.PlatformPainter.Level = class Level {
   }
 
   paintSlot(slot, color) {
-    if (!slot || slot.painted) return false;
+    if (!slot || slot.painted || this._overlapsAnySolid(slot)) {
+      return false;
+    }
 
     slot.painted = true;
     slot.paintColor = color;

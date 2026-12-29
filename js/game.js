@@ -23,6 +23,7 @@ window.PlatformPainter.Game = class Game {
     this.ink = config.INK.max;
     this.maxInk = config.INK.max;
     this.inkWarningTimer = 0;
+    this.blockedFlashTimer = 0;
     this.paletteButtons = this._createPaletteButtons();
 
     this.lastTime = 0;
@@ -102,35 +103,64 @@ window.PlatformPainter.Game = class Game {
       }
     }
 
-    // Paint missing platform slot on click or drag if enough ink remains
+    // Paint only inside designated unpainted slots when sufficient ink remains
     if (clicked || pointer.down) {
       const slot = this.level.getPaintableSlotAt(pointer.x, pointer.y);
-      if (!slot || slot.painted) return;
+      if (!slot || slot.painted) {
+        if (clicked) {
+          this.blockedFlashTimer = 0.22;
+        }
+        return;
+      }
 
       const cost = this.config.INK.costPerPlatform;
-      if (this.ink >= cost) {
-        if (this.level.paintSlot(slot, this.activeColor)) {
-          this.ink = Math.max(0, this.ink - cost);
-          this._resolvePlayerOverlapOnPaint(slot);
+      if (this.ink < cost) {
+        if (clicked) {
+          this.inkWarningTimer = 0.45;
+          this.blockedFlashTimer = 0.22;
         }
+        return;
+      }
+
+      if (this.level.paintSlot(slot, this.activeColor)) {
+        this.ink = Math.max(0, this.ink - cost);
+        this._resolvePlayerOverlapOnPaint(slot);
       } else if (clicked) {
-        this.inkWarningTimer = 0.45;
+        this.blockedFlashTimer = 0.22;
       }
     }
   }
 
   _resolvePlayerOverlapOnPaint(slot) {
     const p = this.player;
-    const overlaps =
-      p.x < slot.x + slot.w &&
-      p.x + p.width > slot.x &&
-      p.y < slot.y + slot.h &&
-      p.y + p.height > slot.y;
+    const overlapLeft = p.x + p.width - slot.x;
+    const overlapRight = slot.x + slot.w - p.x;
+    const overlapTop = p.y + p.height - slot.y;
+    const overlapBottom = slot.y + slot.h - p.y;
 
-    if (overlaps) {
+    if (
+      overlapLeft <= 0 ||
+      overlapRight <= 0 ||
+      overlapTop <= 0 ||
+      overlapBottom <= 0
+    ) {
+      return;
+    }
+
+    const minOverlap = Math.min(overlapLeft, overlapRight, overlapTop, overlapBottom);
+    if (minOverlap === overlapTop) {
       p.y = slot.y - p.height;
-      p.vy = 0;
+      if (p.vy > 0) p.vy = 0;
       p.onGround = true;
+    } else if (minOverlap === overlapBottom) {
+      p.y = slot.y + slot.h;
+      if (p.vy < 0) p.vy = 0;
+    } else if (minOverlap === overlapLeft) {
+      p.x = slot.x - p.width;
+      if (p.vx > 0) p.vx = 0;
+    } else {
+      p.x = slot.x + slot.w;
+      if (p.vx < 0) p.vx = 0;
     }
   }
 
@@ -203,6 +233,9 @@ window.PlatformPainter.Game = class Game {
 
     if (this.inkWarningTimer > 0) {
       this.inkWarningTimer = Math.max(0, this.inkWarningTimer - dt);
+    }
+    if (this.blockedFlashTimer > 0) {
+      this.blockedFlashTimer = Math.max(0, this.blockedFlashTimer - dt);
     }
 
     this._handlePaintingInput();
@@ -380,6 +413,8 @@ window.PlatformPainter.Game = class Game {
     const { COLORS } = this.config;
     if (!pointer.inside) return;
 
+    const isBlocked = this.blockedFlashTimer > 0;
+    const reticleColor = isBlocked ? "#fb7185" : this.activeColor;
     const r = pointer.down ? 9 : 13;
     ctx.save();
     ctx.translate(pointer.x, pointer.y);
@@ -391,15 +426,24 @@ window.PlatformPainter.Game = class Game {
     ctx.stroke();
 
     ctx.lineWidth = 2;
-    ctx.strokeStyle = this.activeColor;
+    ctx.strokeStyle = reticleColor;
     ctx.beginPath();
     ctx.arc(0, 0, r, 0, Math.PI * 2);
     ctx.stroke();
 
-    ctx.beginPath();
-    ctx.arc(0, 0, 3, 0, Math.PI * 2);
-    ctx.fillStyle = this.activeColor;
-    ctx.fill();
+    if (isBlocked) {
+      ctx.beginPath();
+      ctx.moveTo(-4, -4);
+      ctx.lineTo(4, 4);
+      ctx.moveTo(4, -4);
+      ctx.lineTo(-4, 4);
+      ctx.stroke();
+    } else {
+      ctx.beginPath();
+      ctx.arc(0, 0, 3, 0, Math.PI * 2);
+      ctx.fillStyle = reticleColor;
+      ctx.fill();
+    }
     ctx.restore();
   }
 
