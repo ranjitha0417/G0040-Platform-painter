@@ -26,6 +26,14 @@ window.PlatformPainter.Level = class Level {
       paintColor: null,
     }));
 
+    // Intentional gaps where missing platforms can be painted into existence
+    this.missingPlatforms = config.MISSING_PLATFORMS.map((m) => ({
+      ...m,
+      painted: false,
+      paintColor: null,
+      hovered: false,
+    }));
+
     this.clouds = this._createClouds();
   }
 
@@ -50,16 +58,46 @@ window.PlatformPainter.Level = class Level {
     return this.platforms;
   }
 
-  getSolidRects() {
-    return [this.ground, ...this.platforms];
+  getMissingPlatforms() {
+    return this.missingPlatforms;
   }
 
-  update(dt) {
+  getPaintableSlotAt(x, y, padding = 10) {
+    return (
+      this.missingPlatforms.find(
+        (m) =>
+          x >= m.x - padding &&
+          x <= m.x + m.w + padding &&
+          y >= m.y - padding &&
+          y <= m.y + m.h + padding
+      ) || null
+    );
+  }
+
+  getPaintedSlotCount() {
+    return this.missingPlatforms.filter((m) => m.painted).length;
+  }
+
+  getSolidRects() {
+    const paintedSlots = this.missingPlatforms.filter((m) => m.painted);
+    return [this.ground, ...this.platforms, ...paintedSlots];
+  }
+
+  update(dt, pointer) {
     const { WIDTH } = this.config;
     for (const cloud of this.clouds) {
       cloud.x += cloud.speed * dt;
       if (cloud.x - 120 * cloud.scale > WIDTH) {
         cloud.x = -120 * cloud.scale;
+      }
+    }
+
+    if (pointer) {
+      const hoveredSlot = pointer.inside
+        ? this.getPaintableSlotAt(pointer.x, pointer.y)
+        : null;
+      for (const slot of this.missingPlatforms) {
+        slot.hovered = slot === hoveredSlot;
       }
     }
   }
@@ -68,6 +106,7 @@ window.PlatformPainter.Level = class Level {
     this._drawBackground(ctx, elapsedTime);
     this._drawGround(ctx);
     this._drawPlatforms(ctx);
+    this._drawMissingPlatforms(ctx, elapsedTime);
     this._drawBoundaries(ctx);
   }
 
@@ -312,6 +351,88 @@ window.PlatformPainter.Level = class Level {
       ctx.strokeStyle = COLORS.ink;
       ctx.strokeRect(p.x + 1.5, p.y + 1.5, p.w - 3, p.h - 3);
     }
+  }
+
+  /* ------------------------------------------------------------------------
+     Missing Platforms: Paintable Blueprint Slots in Level Gaps
+     ------------------------------------------------------------------------ */
+  _drawMissingPlatforms(ctx, elapsedTime) {
+    const { COLORS } = this.config;
+
+    for (const m of this.missingPlatforms) {
+      if (m.painted) {
+        this._drawSolidPlatformBlock(ctx, m, m.paintColor || COLORS.swatches[0]);
+        continue;
+      }
+
+      const pulse = 0.75 + Math.sin(elapsedTime * 3.2) * 0.25;
+
+      // Translucent blueprint fill
+      ctx.fillStyle = m.hovered ? COLORS.slotHoverFill : COLORS.slotFill;
+      ctx.fillRect(m.x, m.y, m.w, m.h);
+
+      // Animated dashed cartoon outline
+      ctx.save();
+      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = m.hovered ? COLORS.slotHoverStroke : COLORS.slotStroke;
+      ctx.setLineDash([8, 6]);
+      ctx.lineDashOffset = -elapsedTime * 18;
+      ctx.strokeRect(m.x + 1.5, m.y + 1.5, m.w - 3, m.h - 3);
+      ctx.restore();
+
+      // Corner pixel bracket accents
+      const b = 6;
+      ctx.fillStyle = m.hovered ? COLORS.swatches[0] : COLORS.ink;
+      ctx.globalAlpha = m.hovered ? 0.95 : 0.45 * pulse;
+      ctx.fillRect(m.x - 1, m.y - 1, b, 3);
+      ctx.fillRect(m.x - 1, m.y - 1, 3, b);
+      ctx.fillRect(m.x + m.w - b + 1, m.y - 1, b, 3);
+      ctx.fillRect(m.x + m.w - 2, m.y - 1, 3, b);
+      ctx.fillRect(m.x - 1, m.y + m.h - 2, b, 3);
+      ctx.fillRect(m.x - 1, m.y + m.h - b + 1, 3, b);
+      ctx.fillRect(m.x + m.w - b + 1, m.y + m.h - 2, b, 3);
+      ctx.fillRect(m.x + m.w - 2, m.y + m.h - b + 1, 3, b);
+
+      // Centered pixel paint-drop icon indicating paintable location
+      const cx = Math.round(m.x + m.w / 2);
+      const cy = Math.round(m.y + m.h / 2);
+      ctx.fillStyle = m.hovered ? COLORS.swatches[0] : COLORS.slotIcon;
+      ctx.globalAlpha = m.hovered ? 1 : 0.65 * pulse;
+      ctx.fillRect(cx - 1, cy - 6, 2, 3);
+      ctx.fillRect(cx - 3, cy - 3, 6, 4);
+      ctx.fillRect(cx - 4, cy + 1, 8, 4);
+      ctx.fillRect(cx - 2, cy + 5, 4, 2);
+
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  _drawSolidPlatformBlock(ctx, p, fill) {
+    const { COLORS } = this.config;
+
+    // Soft drop shadow
+    ctx.fillStyle = COLORS.platformShadow;
+    ctx.fillRect(p.x + 6, p.y + 8, p.w, p.h);
+
+    // Main block fill
+    ctx.fillStyle = fill;
+    ctx.fillRect(p.x, p.y, p.w, p.h);
+
+    // Top highlight & underside shadow
+    ctx.fillStyle = "rgba(255, 255, 255, 0.45)";
+    ctx.fillRect(p.x + 3, p.y + 3, p.w - 6, 5);
+    ctx.fillStyle = "rgba(28, 27, 46, 0.18)";
+    ctx.fillRect(p.x + 3, p.y + p.h - 7, p.w - 6, 4);
+
+    // Corner rivets
+    ctx.fillStyle = COLORS.ink;
+    ctx.fillRect(p.x + 10, p.y + Math.floor(p.h / 2) - 2, 4, 4);
+    ctx.fillRect(p.x + p.w - 14, p.y + Math.floor(p.h / 2) - 2, 4, 4);
+
+    // Bold cartoon ink border
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = COLORS.ink;
+    ctx.strokeRect(p.x + 1.5, p.y + 1.5, p.w - 3, p.h - 3);
   }
 
   /* ------------------------------------------------------------------------

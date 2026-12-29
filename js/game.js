@@ -99,7 +99,7 @@ window.PlatformPainter.Game = class Game {
       this._fpsTimer = 0;
     }
 
-    this.level.update(dt);
+    this.level.update(dt, this.input.pointer);
     this.camera.update(dt);
 
     // Fixed-timestep physics accumulator for deterministic movement & collisions
@@ -163,8 +163,10 @@ window.PlatformPainter.Game = class Game {
     ctx.textBaseline = "middle";
     ctx.fillText(TITLE, badgeX + 68, badgeY + badgeH / 2 + 1);
 
-    // Top-right player state & FPS pill
-    const infoW = 240;
+    // Top-right player state, paintable gaps & FPS pill
+    const totalGaps = this.level.getMissingPlatforms().length;
+    const paintedGaps = this.level.getPaintedSlotCount();
+    const infoW = 320;
     const infoX = WIDTH - left - 16 - infoW;
     ctx.fillStyle = COLORS.hudBg;
     this._roundRect(ctx, infoX, badgeY, infoW, badgeH, 8);
@@ -175,7 +177,7 @@ window.PlatformPainter.Game = class Game {
     ctx.fillStyle = COLORS.hudMuted;
     ctx.textAlign = "center";
     ctx.fillText(
-      `PLAYER: ${this.player.state.toUpperCase()} · ${this.fps} FPS`,
+      `GAPS ${paintedGaps}/${totalGaps} · ${this.player.state.toUpperCase()} · ${this.fps} FPS`,
       infoX + infoW / 2,
       badgeY + badgeH / 2 + 1
     );
