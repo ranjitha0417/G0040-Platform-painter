@@ -81,16 +81,22 @@ window.PlatformPainter.Level = class Level {
   }
 
   paintSlot(slot, color) {
-    if (!slot) return false;
-    const isNew = !slot.painted;
-    const colorChanged = slot.paintColor !== color;
-    if (!isNew && !colorChanged) return false;
+    if (!slot || slot.painted) return false;
 
     slot.painted = true;
     slot.paintColor = color;
     slot.paintAnim = 1;
     this._spawnPaintSplash(slot, color);
     return true;
+  }
+
+  resetMissingPlatforms() {
+    for (const m of this.missingPlatforms) {
+      m.painted = false;
+      m.paintColor = null;
+      m.paintAnim = 0;
+    }
+    this.paintSplashes = [];
   }
 
   _spawnPaintSplash(slot, color) {
@@ -152,11 +158,11 @@ window.PlatformPainter.Level = class Level {
     }
   }
 
-  render(ctx, elapsedTime, activeColor) {
+  render(ctx, elapsedTime, activeColor, hasEnoughInk = true) {
     this._drawBackground(ctx, elapsedTime);
     this._drawGround(ctx);
     this._drawPlatforms(ctx);
-    this._drawMissingPlatforms(ctx, elapsedTime, activeColor);
+    this._drawMissingPlatforms(ctx, elapsedTime, activeColor, hasEnoughInk);
     this._drawPaintSplashes(ctx);
     this._drawBoundaries(ctx);
   }
@@ -407,8 +413,8 @@ window.PlatformPainter.Level = class Level {
   /* ------------------------------------------------------------------------
      Missing Platforms: Paintable Blueprint Slots in Level Gaps
      ------------------------------------------------------------------------ */
-  _drawMissingPlatforms(ctx, elapsedTime, activeColor) {
-    const { COLORS } = this.config;
+  _drawMissingPlatforms(ctx, elapsedTime, activeColor, hasEnoughInk) {
+    const { COLORS, INK } = this.config;
     const previewColor = activeColor || COLORS.swatches[0];
 
     for (const m of this.missingPlatforms) {
@@ -480,8 +486,12 @@ window.PlatformPainter.Level = class Level {
         ctx.font = '700 11px "Cascadia Mono", "Consolas", monospace';
         ctx.textAlign = "center";
         ctx.textBaseline = "bottom";
-        ctx.fillStyle = COLORS.ink;
-        ctx.fillText("CLICK TO PAINT", cx, m.y - 6);
+        ctx.fillStyle = hasEnoughInk ? COLORS.ink : "#e11d48";
+        ctx.fillText(
+          hasEnoughInk ? `CLICK TO PAINT (-${INK.costPerPlatform} INK)` : "OUT OF INK!",
+          cx,
+          m.y - 6
+        );
       }
     }
   }

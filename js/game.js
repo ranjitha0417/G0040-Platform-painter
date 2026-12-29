@@ -20,6 +20,9 @@ window.PlatformPainter.Game = class Game {
 
     this.activeColorIndex = 0;
     this.activeColor = config.COLORS.swatches[0];
+    this.ink = config.INK.max;
+    this.maxInk = config.INK.max;
+    this.inkWarningTimer = 0;
     this.paletteButtons = this._createPaletteButtons();
 
     this.lastTime = 0;
@@ -65,6 +68,13 @@ window.PlatformPainter.Game = class Game {
   }
 
   _handlePaintingInput() {
+    // Press R to reset painted platforms and restore ink
+    if (this.input.consumePressed("KeyR")) {
+      this.level.resetMissingPlatforms();
+      this.ink = this.maxInk;
+      this.inkWarningTimer = 0;
+    }
+
     // Keyboard 1-4 quick color switch
     for (let i = 0; i < this.paletteButtons.length; i++) {
       if (this.input.consumePressed(`Digit${i + 1}`)) {
@@ -92,11 +102,19 @@ window.PlatformPainter.Game = class Game {
       }
     }
 
-    // Paint missing platform slot on click or drag
+    // Paint missing platform slot on click or drag if enough ink remains
     if (clicked || pointer.down) {
       const slot = this.level.getPaintableSlotAt(pointer.x, pointer.y);
-      if (slot && this.level.paintSlot(slot, this.activeColor)) {
-        this._resolvePlayerOverlapOnPaint(slot);
+      if (!slot || slot.painted) return;
+
+      const cost = this.config.INK.costPerPlatform;
+      if (this.ink >= cost) {
+        if (this.level.paintSlot(slot, this.activeColor)) {
+          this.ink = Math.max(0, this.ink - cost);
+          this._resolvePlayerOverlapOnPaint(slot);
+        }
+      } else if (clicked) {
+        this.inkWarningTimer = 0.45;
       }
     }
   }
@@ -183,6 +201,10 @@ window.PlatformPainter.Game = class Game {
       this._fpsTimer = 0;
     }
 
+    if (this.inkWarningTimer > 0) {
+      this.inkWarningTimer = Math.max(0, this.inkWarningTimer - dt);
+    }
+
     this._handlePaintingInput();
     this.level.update(dt, this.input.pointer);
     this.camera.update(dt);
@@ -210,7 +232,8 @@ window.PlatformPainter.Game = class Game {
     // Disable smoothing for crisp pixel/cartoon edges
     ctx.imageSmoothingEnabled = false;
 
-    this.level.render(ctx, this.elapsedTime, this.activeColor);
+    const hasEnoughInk = this.ink >= this.config.INK.costPerPlatform;
+    this.level.render(ctx, this.elapsedTime, this.activeColor, hasEnoughInk);
     this.player.render(ctx);
     this._drawHud(ctx);
     this._drawPointerReticle(ctx);
@@ -290,6 +313,66 @@ window.PlatformPainter.Game = class Game {
       ctx.strokeStyle = isSelected ? "#ffffff" : COLORS.ink;
       ctx.strokeRect(btn.x, btn.y, btn.w, btn.h);
     }
+
+    // Ink meter pill below top-left title badge
+    this._drawInkHud(ctx, badgeX, badgeY + badgeH + 8, badgeW);
+  }
+
+  _drawInkHud(ctx, x, y, w) {
+    const { COLORS, INK } = this.config;
+    const h = 32;
+    const ratio = Math.max(0, Math.min(1, this.ink / this.maxInk));
+    const isLow = this.ink < INK.costPerPlatform;
+    const warnFlash = this.inkWarningTimer > 0 && Math.floor(this.inkWarningTimer * 18) % 2 === 0;
+
+    ctx.fillStyle = warnFlash ? "rgba(225, 29, 72, 0.88)" : COLORS.hudBg;
+    this._roundRect(ctx, x, y, w, h, 8);
+    ctx.fill();
+    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = COLORS.ink;
+    ctx.stroke();
+
+    // Ink drop icon
+    const dropX = x + 16;
+    const dropY = y + h / 2;
+    ctx.fillStyle = isLow ? "#fb7185" : this.activeColor;
+    ctx.fillRect(dropX - 1, dropY - 7, 2, 3);
+    ctx.fillRect(dropX - 3, dropY - 4, 6, 4);
+    ctx.fillRect(dropX - 4, dropY, 8, 4);
+    ctx.fillRect(dropX - 2, dropY + 4, 4, 2);
+
+    // Ink bar track
+    const barX = x + 30;
+    const barY = y + 9;
+    const barW = 124;
+    const barH = 14;
+
+    ctx.fillStyle = "rgba(15, 23, 42, 0.85)";
+    ctx.fillRect(barX, barY, barW, barH);
+
+    if (ratio > 0) {
+      ctx.fillStyle = isLow ? "#fb7185" : this.activeColor;
+      ctx.fillRect(barX + 2, barY + 2, Math.round((barW - 4) * ratio), barH - 4);
+    }
+
+    // Segment dividers (each segment = 1 platform cost)
+    const segments = Math.floor(this.maxInk / INK.costPerPlatform);
+    ctx.fillStyle = COLORS.ink;
+    for (let i = 1; i < segments; i++) {
+      const sx = Math.round(barX + (barW * i) / segments);
+      ctx.fillRect(sx, barY, 2, barH);
+    }
+
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = COLORS.ink;
+    ctx.strokeRect(barX, barY, barW, barH);
+
+    // Numeric remaining ink readout
+    ctx.font = '700 12px "Cascadia Mono", "Consolas", monospace';
+    ctx.fillStyle = isLow ? "#fda4af" : COLORS.hudText;
+    ctx.textAlign = "right";
+    ctx.textBaseline = "middle";
+    ctx.fillText(`INK ${this.ink}/${this.maxInk}`, x + w - 12, y + h / 2 + 1);
   }
 
   _drawPointerReticle(ctx) {

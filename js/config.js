@@ -136,6 +136,12 @@ window.PlatformPainter.CONFIG = Object.freeze({
     }),
   }),
 
+  // Ink resource configuration
+  INK: Object.freeze({
+    max: 100,
+    costPerPlatform: 25,
+  }),
+
   STATES: Object.freeze({
     READY: "ready",
     PLAYING: "playing",
