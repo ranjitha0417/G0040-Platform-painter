@@ -91,6 +91,23 @@ window.PlatformPainter.CONFIG = Object.freeze({
     { id: "p6", x: 495, y: 205, w: 290, h: 28 },
   ]),
 
+  // Player character configuration
+  PLAYER: Object.freeze({
+    width: 36,
+    height: 48,
+    spawnX: 110,
+    spawnY: 624 - 48,
+    moveSpeed: 320,
+    jumpForce: 680,
+    gravity: 1600,
+    maxFallSpeed: 920,
+    STATES: Object.freeze({
+      IDLE: "idle",
+      RUNNING: "running",
+      JUMPING: "jumping",
+    }),
+  }),
+
   STATES: Object.freeze({
     READY: "ready",
     PLAYING: "playing",

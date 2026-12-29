@@ -5,12 +5,13 @@
 window.PlatformPainter = window.PlatformPainter || {};
 
 window.PlatformPainter.Game = class Game {
-  constructor(canvas, config, input, level) {
+  constructor(canvas, config, input, level, player) {
     this.canvas = canvas;
     this.ctx = canvas.getContext("2d");
     this.config = config;
     this.input = input;
     this.level = level;
+    this.player = player;
 
     this.state = config.STATES.READY;
     this.running = false;
@@ -98,8 +99,9 @@ window.PlatformPainter.Game = class Game {
     }
 
     this.level.update(dt);
+    this.player.update(dt, this.input, this.level);
 
-    // Future phases: player physics, platform painting, collision checks
+    // Future phases: platform painting, collision checks, scoring
   }
 
   render() {
@@ -111,6 +113,7 @@ window.PlatformPainter.Game = class Game {
     ctx.imageSmoothingEnabled = false;
 
     this.level.render(ctx, this.elapsedTime);
+    this.player.render(ctx);
     this._drawHud(ctx);
     this._drawPointerReticle(ctx);
 
@@ -147,8 +150,8 @@ window.PlatformPainter.Game = class Game {
     ctx.textBaseline = "middle";
     ctx.fillText(TITLE, badgeX + 68, badgeY + badgeH / 2 + 1);
 
-    // Top-right stage & FPS pill
-    const infoW = 196;
+    // Top-right player state & FPS pill
+    const infoW = 240;
     const infoX = WIDTH - left - 16 - infoW;
     ctx.fillStyle = COLORS.hudBg;
     this._roundRect(ctx, infoX, badgeY, infoW, badgeH, 8);
@@ -158,7 +161,11 @@ window.PlatformPainter.Game = class Game {
     ctx.font = '700 13px "Cascadia Mono", "Consolas", monospace';
     ctx.fillStyle = COLORS.hudMuted;
     ctx.textAlign = "center";
-    ctx.fillText(`STAGE 1 · ${this.fps} FPS`, infoX + infoW / 2, badgeY + badgeH / 2 + 1);
+    ctx.fillText(
+      `PLAYER: ${this.player.state.toUpperCase()} · ${this.fps} FPS`,
+      infoX + infoW / 2,
+      badgeY + badgeH / 2 + 1
+    );
   }
 
   _drawPointerReticle(ctx) {

@@ -1,0 +1,339 @@
+/* ==========================================================================
+   Platform Painter — Player Character (Physics, States & 2D Sprite Renderer)
+   ========================================================================== */
+
+window.PlatformPainter = window.PlatformPainter || {};
+
+window.PlatformPainter.Player = class Player {
+  constructor(config) {
+    this.config = config;
+    const pCfg = config.PLAYER;
+
+    this.width = pCfg.width;
+    this.height = pCfg.height;
+    this.x = pCfg.spawnX;
+    this.y = pCfg.spawnY;
+
+    this.vx = 0;
+    this.vy = 0;
+    this.facing = 1; // 1 = right, -1 = left
+    this.onGround = false;
+
+    this.state = pCfg.STATES.IDLE;
+    this.animTimer = 0;
+    this.activeBrushColor = config.COLORS.swatches[0];
+
+    // Lightweight footstep dust particles while running
+    this.dustPuffs = [];
+    this._dustCooldown = 0;
+  }
+
+  update(dt, input, level) {
+    const pCfg = this.config.PLAYER;
+    const bounds = level.getBounds();
+
+    // 1. Horizontal input
+    const moveLeft = input.isDown("ArrowLeft") || input.isDown("KeyA");
+    const moveRight = input.isDown("ArrowRight") || input.isDown("KeyD");
+    const dir = (moveRight ? 1 : 0) - (moveLeft ? 1 : 0);
+
+    this.vx = dir * pCfg.moveSpeed;
+    if (dir !== 0) {
+      this.facing = dir;
+    }
+
+    // 2. Jump input
+    const jumpPressed =
+      input.wasPressed("Space") ||
+      input.wasPressed("ArrowUp") ||
+      input.wasPressed("KeyW");
+
+    if (jumpPressed && this.onGround) {
+      this.vy = -pCfg.jumpForce;
+      this.onGround = false;
+      this._spawnDust(this.x + this.width / 2, this.y + this.height, 4);
+    }
+
+    // 3. Apply gravity
+    this.vy = Math.min(this.vy + pCfg.gravity * dt, pCfg.maxFallSpeed);
+
+    // 4. Horizontal movement & arena wall clamping
+    this.x += this.vx * dt;
+    if (this.x < bounds.left) {
+      this.x = bounds.left;
+    } else if (this.x + this.width > bounds.right) {
+      this.x = bounds.right - this.width;
+    }
+
+    // 5. Vertical movement & solid/platform collision
+    const prevBottom = this.y + this.height;
+    this.y += this.vy * dt;
+    this.onGround = false;
+
+    // Ceiling collision
+    if (this.y < bounds.top) {
+      this.y = bounds.top;
+      if (this.vy < 0) this.vy = 0;
+    }
+
+    // Ground collision
+    const ground = level.getGroundRect();
+    if (this.y + this.height >= ground.y) {
+      this.y = ground.y - this.height;
+      this.vy = 0;
+      this.onGround = true;
+    }
+
+    // Floating platforms (one-way top landing when falling)
+    if (!this.onGround && this.vy >= 0) {
+      for (const plat of level.getPlatforms()) {
+        const overlapsX =
+          this.x + this.width > plat.x + 4 && this.x < plat.x + plat.w - 4;
+        const crossedTop =
+          prevBottom <= plat.y + 6 && this.y + this.height >= plat.y;
+
+        if (overlapsX && crossedTop) {
+          this.y = plat.y - this.height;
+          this.vy = 0;
+          this.onGround = true;
+          break;
+        }
+      }
+    }
+
+    // 6. Update animation state
+    const nextState = !this.onGround
+      ? pCfg.STATES.JUMPING
+      : Math.abs(this.vx) > 5
+      ? pCfg.STATES.RUNNING
+      : pCfg.STATES.IDLE;
+
+    if (nextState !== this.state) {
+      this.state = nextState;
+      this.animTimer = 0;
+    } else {
+      this.animTimer += dt;
+    }
+
+    // 7. Update running dust puffs
+    if (this.state === pCfg.STATES.RUNNING) {
+      this._dustCooldown -= dt;
+      if (this._dustCooldown <= 0) {
+        this._spawnDust(this.x + this.width / 2 - this.facing * 8, this.y + this.height, 1);
+        this._dustCooldown = 0.14;
+      }
+    } else {
+      this._dustCooldown = 0;
+    }
+
+    this._updateDust(dt);
+  }
+
+  _spawnDust(x, y, count) {
+    for (let i = 0; i < count; i++) {
+      this.dustPuffs.push({
+        x: x + (Math.random() - 0.5) * 12,
+        y: y - 2,
+        vx: (Math.random() - 0.5) * 45 - this.facing * 20,
+        vy: -15 - Math.random() * 25,
+        radius: 3 + Math.random() * 3,
+        life: 0.28 + Math.random() * 0.12,
+        maxLife: 0.4,
+      });
+    }
+  }
+
+  _updateDust(dt) {
+    for (let i = this.dustPuffs.length - 1; i >= 0; i--) {
+      const p = this.dustPuffs[i];
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.life -= dt;
+      if (p.life <= 0) {
+        this.dustPuffs.splice(i, 1);
+      }
+    }
+  }
+
+  render(ctx) {
+    const { COLORS, PLAYER } = this.config;
+
+    // 1. Dust puffs behind player
+    for (const p of this.dustPuffs) {
+      const alpha = Math.max(0, p.life / p.maxLife) * 0.65;
+      ctx.fillStyle = `rgba(255, 255, 255, ${alpha.toFixed(2)})`;
+      ctx.fillRect(Math.round(p.x - p.radius / 2), Math.round(p.y - p.radius / 2), Math.round(p.radius), Math.round(p.radius));
+    }
+
+    // 2. Ground contact shadow
+    if (this.onGround) {
+      ctx.fillStyle = COLORS.inkSoft;
+      ctx.beginPath();
+      ctx.ellipse(
+        Math.round(this.x + this.width / 2),
+        Math.round(this.y + this.height),
+        15,
+        4,
+        0,
+        0,
+        Math.PI * 2
+      );
+      ctx.fill();
+    }
+
+    // 3. Pose transforms & sprite drawing
+    const centerX = Math.round(this.x + this.width / 2);
+    const footY = Math.round(this.y + this.height);
+
+    let bobY = 0;
+    let bodyTilt = 0;
+    let legSwing = 0;
+    let armSwing = 0;
+    let stretchX = 1;
+    let stretchY = 1;
+
+    if (this.state === PLAYER.STATES.IDLE) {
+      bobY = Math.sin(this.animTimer * 4.2) * 1.5;
+    } else if (this.state === PLAYER.STATES.RUNNING) {
+      const cycle = this.animTimer * 14;
+      bobY = Math.abs(Math.sin(cycle)) * -3;
+      bodyTilt = 0.08;
+      legSwing = Math.sin(cycle) * 7;
+      armSwing = Math.cos(cycle) * 6;
+    } else if (this.state === PLAYER.STATES.JUMPING) {
+      if (this.vy < 0) {
+        // Rising stretch
+        stretchX = 0.92;
+        stretchY = 1.08;
+        armSwing = -8;
+      } else {
+        // Falling pose
+        stretchX = 1.04;
+        stretchY = 0.96;
+        armSwing = -5;
+      }
+    }
+
+    ctx.save();
+    ctx.translate(centerX, footY + bobY);
+    ctx.scale(this.facing * stretchX, stretchY);
+    ctx.rotate(bodyTilt);
+
+    this._drawCharacterSprite(ctx, legSwing, armSwing);
+
+    ctx.restore();
+  }
+
+  _drawCharacterSprite(ctx, legSwing, armSwing) {
+    const { COLORS, PLAYER } = this.config;
+    const ink = COLORS.ink;
+    const isJumping = this.state === PLAYER.STATES.JUMPING;
+
+    // -- Back Arm --
+    ctx.fillStyle = "#fde68a";
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 2.5;
+    ctx.save();
+    ctx.translate(-8, -26);
+    ctx.rotate((-armSwing * 0.06));
+    ctx.fillRect(-3, 0, 6, 11);
+    ctx.strokeRect(-3, 0, 6, 11);
+    ctx.restore();
+
+    // -- Legs & Boots --
+    const leftLegY = isJumping ? -12 : -11 + Math.max(0, -legSwing * 0.45);
+    const rightLegY = isJumping ? -10 : -11 + Math.max(0, legSwing * 0.45);
+    const leftLegX = isJumping ? -9 : -9 + legSwing * 0.55;
+    const rightLegX = isJumping ? 2 : 2 - legSwing * 0.55;
+
+    // Back leg
+    ctx.fillStyle = "#1e3a8a";
+    ctx.fillRect(Math.round(leftLegX), Math.round(leftLegY), 7, 11);
+    ctx.strokeRect(Math.round(leftLegX), Math.round(leftLegY), 7, 11);
+
+    // Front leg
+    ctx.fillStyle = "#2563eb";
+    ctx.fillRect(Math.round(rightLegX), Math.round(rightLegY), 7, 11);
+    ctx.strokeRect(Math.round(rightLegX), Math.round(rightLegY), 7, 11);
+
+    // -- Torso (Painter Overalls + Shirt) --
+    // White shirt base
+    ctx.fillStyle = "#f8fafc";
+    ctx.fillRect(-11, -30, 22, 20);
+    ctx.strokeRect(-11, -30, 22, 20);
+
+    // Blue painter overalls
+    ctx.fillStyle = "#2563eb";
+    ctx.fillRect(-11, -22, 22, 12);
+    ctx.fillRect(-9, -29, 4, 8);
+    ctx.fillRect(5, -29, 4, 8);
+    ctx.strokeRect(-11, -22, 22, 12);
+
+    // Overall pocket & paint splat accent
+    ctx.fillStyle = this.activeBrushColor;
+    ctx.fillRect(-5, -19, 10, 5);
+    ctx.fillStyle = "#fb7185";
+    ctx.fillRect(5, -16, 4, 3);
+
+    // -- Head --
+    ctx.fillStyle = "#fed7aa";
+    ctx.fillRect(-11, -44, 22, 16);
+    ctx.strokeRect(-11, -44, 22, 16);
+
+    // Expressive Eye (blinks briefly in idle)
+    const isBlinking =
+      this.state === PLAYER.STATES.IDLE &&
+      this.animTimer % 3.6 > 3.46;
+
+    ctx.fillStyle = ink;
+    if (isBlinking) {
+      ctx.fillRect(2, -37, 5, 2);
+    } else {
+      ctx.fillRect(3, -39, 4, 5);
+      // Tiny eye shine
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(5, -39, 2, 2);
+    }
+
+    // -- Painter Beret --
+    ctx.fillStyle = "#fb7185";
+    ctx.beginPath();
+    ctx.moveTo(-14, -43);
+    ctx.lineTo(-10, -51);
+    ctx.lineTo(8, -51);
+    ctx.lineTo(13, -43);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Beret stem
+    ctx.fillStyle = ink;
+    ctx.fillRect(-2, -54, 4, 3);
+
+    // -- Front Arm & Paintbrush --
+    ctx.save();
+    ctx.translate(9, -26);
+    ctx.rotate(armSwing * 0.06);
+
+    // Arm
+    ctx.fillStyle = "#fed7aa";
+    ctx.fillRect(-3, 0, 6, 11);
+    ctx.strokeRect(-3, 0, 6, 11);
+
+    // Paintbrush handle
+    ctx.fillStyle = "#b45309";
+    ctx.fillRect(2, 4, 12, 4);
+    ctx.strokeRect(2, 4, 12, 4);
+
+    // Ferrule (metal band)
+    ctx.fillStyle = "#cbd5e1";
+    ctx.fillRect(13, 4, 3, 4);
+
+    // Paint-dipped brush tip
+    ctx.fillStyle = this.activeBrushColor;
+    ctx.fillRect(16, 3, 6, 6);
+    ctx.strokeRect(16, 3, 6, 6);
+
+    ctx.restore();
+  }
+};
