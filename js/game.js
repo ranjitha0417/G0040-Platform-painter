@@ -5,11 +5,12 @@
 window.PlatformPainter = window.PlatformPainter || {};
 
 window.PlatformPainter.Game = class Game {
-  constructor(canvas, config, input) {
+  constructor(canvas, config, input, level) {
     this.canvas = canvas;
     this.ctx = canvas.getContext("2d");
     this.config = config;
     this.input = input;
+    this.level = level;
 
     this.state = config.STATES.READY;
     this.running = false;
@@ -21,35 +22,11 @@ window.PlatformPainter.Game = class Game {
     this._fpsFrames = 0;
     this._fpsTimer = 0;
 
-    // Subtle ambient paint motes to verify the live render loop
-    this.ambientMotes = this._createAmbientMotes(22);
-
     this._onResize = this.resize.bind(this);
     this._loop = this.loop.bind(this);
 
     this.resize();
     window.addEventListener("resize", this._onResize);
-  }
-
-  _createAmbientMotes(count) {
-    const { WIDTH, HEIGHT, COLORS } = this.config;
-    const motes = [];
-
-    for (let i = 0; i < count; i++) {
-      const color = COLORS.swatches[i % COLORS.swatches.length];
-      motes.push({
-        x: Math.random() * WIDTH,
-        y: Math.random() * HEIGHT,
-        radius: 2 + Math.random() * 4.5,
-        speedY: 10 + Math.random() * 18,
-        driftX: (Math.random() - 0.5) * 14,
-        alpha: 0.1 + Math.random() * 0.22,
-        phase: Math.random() * Math.PI * 2,
-        color,
-      });
-    }
-
-    return motes;
   }
 
   /**
@@ -120,21 +97,9 @@ window.PlatformPainter.Game = class Game {
       this._fpsTimer = 0;
     }
 
-    // Update ambient studio motes
-    const { WIDTH, HEIGHT } = this.config;
-    for (const mote of this.ambientMotes) {
-      mote.y -= mote.speedY * dt;
-      mote.x += (mote.driftX + Math.sin(this.elapsedTime + mote.phase) * 8) * dt;
+    this.level.update(dt);
 
-      if (mote.y + mote.radius < 0) {
-        mote.y = HEIGHT + mote.radius;
-        mote.x = Math.random() * WIDTH;
-      }
-      if (mote.x < -mote.radius) mote.x = WIDTH + mote.radius;
-      if (mote.x > WIDTH + mote.radius) mote.x = -mote.radius;
-    }
-
-    // Future phases: player physics, platform painting, collision checks, levels
+    // Future phases: player physics, platform painting, collision checks
   }
 
   render() {
@@ -142,193 +107,84 @@ window.PlatformPainter.Game = class Game {
     ctx.save();
     ctx.setTransform(this.scaleX, 0, 0, this.scaleY, 0, 0);
 
-    this._drawBackground(ctx);
-    this._drawGrid(ctx);
-    this._drawAmbientMotes(ctx);
-    this._drawCornerMarks(ctx);
-    this._drawCenterBanner(ctx);
-    this._drawStatusBar(ctx);
+    // Disable smoothing for crisp pixel/cartoon edges
+    ctx.imageSmoothingEnabled = false;
+
+    this.level.render(ctx, this.elapsedTime);
+    this._drawHud(ctx);
     this._drawPointerReticle(ctx);
 
     ctx.restore();
   }
 
-  _drawBackground(ctx) {
-    const { WIDTH, HEIGHT, COLORS } = this.config;
-    const gradient = ctx.createLinearGradient(0, 0, 0, HEIGHT);
-    gradient.addColorStop(0, COLORS.bgTop);
-    gradient.addColorStop(1, COLORS.bgBottom);
-    ctx.fillStyle = gradient;
-    ctx.fillRect(0, 0, WIDTH, HEIGHT);
+  _drawHud(ctx) {
+    const { WIDTH, TITLE, COLORS } = this.config;
+    const { left, top } = this.level.getBounds();
 
-    // Soft center studio glow
-    const radial = ctx.createRadialGradient(
-      WIDTH * 0.5,
-      HEIGHT * 0.48,
-      40,
-      WIDTH * 0.5,
-      HEIGHT * 0.5,
-      WIDTH * 0.48
-    );
-    radial.addColorStop(0, "rgba(56, 189, 248, 0.08)");
-    radial.addColorStop(1, "rgba(56, 189, 248, 0)");
-    ctx.fillStyle = radial;
-    ctx.fillRect(0, 0, WIDTH, HEIGHT);
-  }
+    // Top-left stage badge
+    const badgeX = left + 16;
+    const badgeY = top + 14;
+    const badgeW = 246;
+    const badgeH = 38;
 
-  _drawGrid(ctx) {
-    const { WIDTH, HEIGHT, GRID_MINOR, GRID_MAJOR, COLORS } = this.config;
-
-    // Minor lines
-    ctx.beginPath();
-    ctx.strokeStyle = COLORS.gridMinor;
-    ctx.lineWidth = 1;
-    for (let x = GRID_MINOR; x < WIDTH; x += GRID_MINOR) {
-      if (x % GRID_MAJOR === 0) continue;
-      ctx.moveTo(x + 0.5, 0);
-      ctx.lineTo(x + 0.5, HEIGHT);
-    }
-    for (let y = GRID_MINOR; y < HEIGHT; y += GRID_MINOR) {
-      if (y % GRID_MAJOR === 0) continue;
-      ctx.moveTo(0, y + 0.5);
-      ctx.lineTo(WIDTH, y + 0.5);
-    }
-    ctx.stroke();
-
-    // Major lines
-    ctx.beginPath();
-    ctx.strokeStyle = COLORS.gridMajor;
-    ctx.lineWidth = 1;
-    for (let x = GRID_MAJOR; x < WIDTH; x += GRID_MAJOR) {
-      ctx.moveTo(x + 0.5, 0);
-      ctx.lineTo(x + 0.5, HEIGHT);
-    }
-    for (let y = GRID_MAJOR; y < HEIGHT; y += GRID_MAJOR) {
-      ctx.moveTo(0, y + 0.5);
-      ctx.lineTo(WIDTH, y + 0.5);
-    }
-    ctx.stroke();
-  }
-
-  _drawAmbientMotes(ctx) {
-    for (const mote of this.ambientMotes) {
-      ctx.beginPath();
-      ctx.arc(mote.x, mote.y, mote.radius, 0, Math.PI * 2);
-      ctx.globalAlpha = mote.alpha;
-      ctx.fillStyle = mote.color;
-      ctx.fill();
-    }
-    ctx.globalAlpha = 1;
-  }
-
-  _drawCornerMarks(ctx) {
-    const { WIDTH, HEIGHT, COLORS } = this.config;
-    const inset = 28;
-    const len = 26;
-
-    ctx.strokeStyle = COLORS.frameAccent;
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-
-    // Top-left
-    ctx.moveTo(inset, inset + len);
-    ctx.lineTo(inset, inset);
-    ctx.lineTo(inset + len, inset);
-
-    // Top-right
-    ctx.moveTo(WIDTH - inset - len, inset);
-    ctx.lineTo(WIDTH - inset, inset);
-    ctx.lineTo(WIDTH - inset, inset + len);
-
-    // Bottom-left
-    ctx.moveTo(inset, HEIGHT - inset - len);
-    ctx.lineTo(inset, HEIGHT - inset);
-    ctx.lineTo(inset + len, HEIGHT - inset);
-
-    // Bottom-right
-    ctx.moveTo(WIDTH - inset - len, HEIGHT - inset);
-    ctx.lineTo(WIDTH - inset, HEIGHT - inset);
-    ctx.lineTo(WIDTH - inset, HEIGHT - inset - len);
-
-    ctx.stroke();
-  }
-
-  _drawCenterBanner(ctx) {
-    const { WIDTH, HEIGHT, TITLE, SUBTITLE, COLORS } = this.config;
-    const cx = WIDTH / 2;
-    const cy = HEIGHT / 2;
-
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-
-    // Subtle paint swatch bar above the title
-    const swatchW = 36;
-    const swatchH = 6;
-    const gap = 10;
-    const totalW = COLORS.swatches.length * swatchW + (COLORS.swatches.length - 1) * gap;
-    const startX = cx - totalW / 2;
-    COLORS.swatches.forEach((color, idx) => {
-      const pulse = Math.sin(this.elapsedTime * 2.4 + idx * 0.7) * 1.5;
-      ctx.fillStyle = color;
-      this._roundRect(ctx, startX + idx * (swatchW + gap), cy - 68 + pulse, swatchW, swatchH, 3);
-      ctx.fill();
-    });
-
-    // Title
-    ctx.font = '800 58px "Segoe UI", system-ui, sans-serif';
-    ctx.fillStyle = COLORS.textPrimary;
-    ctx.fillText(TITLE, cx, cy - 12);
-
-    // Subtitle
-    ctx.font = '500 20px "Segoe UI", system-ui, sans-serif';
-    ctx.fillStyle = COLORS.textSecondary;
-    ctx.fillText(SUBTITLE, cx, cy + 40);
-
-    // Live loop indicator dot + hint
-    const dotPulse = 0.55 + Math.sin(this.elapsedTime * 3.5) * 0.45;
-    ctx.beginPath();
-    ctx.arc(cx - 102, cy + 84, 5, 0, Math.PI * 2);
-    ctx.fillStyle = `rgba(52, 211, 153, ${dotPulse.toFixed(2)})`;
+    ctx.fillStyle = COLORS.hudBg;
+    this._roundRect(ctx, badgeX, badgeY, badgeW, badgeH, 8);
     ctx.fill();
 
-    ctx.font = '500 14px "Segoe UI", system-ui, sans-serif';
-    ctx.fillStyle = COLORS.textMuted;
-    ctx.fillText("Canvas loop active · Ready for Phase 2", cx + 10, cy + 84);
-  }
+    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = COLORS.ink;
+    ctx.stroke();
 
-  _drawStatusBar(ctx) {
-    const { WIDTH, HEIGHT, COLORS } = this.config;
-    ctx.font = '500 13px "Cascadia Mono", "Consolas", monospace';
-    ctx.textBaseline = "bottom";
+    // Mini paint swatches inside badge
+    COLORS.swatches.forEach((color, idx) => {
+      ctx.fillStyle = color;
+      ctx.fillRect(badgeX + 12 + idx * 12, badgeY + 13, 8, 12);
+    });
 
+    ctx.font = '800 15px "Segoe UI", system-ui, sans-serif';
+    ctx.fillStyle = COLORS.hudText;
     ctx.textAlign = "left";
-    ctx.fillStyle = COLORS.textMuted;
-    ctx.fillText(`CANVAS ${WIDTH} × ${HEIGHT}`, 40, HEIGHT - 28);
+    ctx.textBaseline = "middle";
+    ctx.fillText(TITLE, badgeX + 68, badgeY + badgeH / 2 + 1);
 
-    ctx.textAlign = "right";
-    ctx.fillStyle = COLORS.textMuted;
-    ctx.fillText(`FPS ${this.fps} · STATE ${this.state.toUpperCase()}`, WIDTH - 40, HEIGHT - 28);
+    // Top-right stage & FPS pill
+    const infoW = 196;
+    const infoX = WIDTH - left - 16 - infoW;
+    ctx.fillStyle = COLORS.hudBg;
+    this._roundRect(ctx, infoX, badgeY, infoW, badgeH, 8);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.font = '700 13px "Cascadia Mono", "Consolas", monospace';
+    ctx.fillStyle = COLORS.hudMuted;
+    ctx.textAlign = "center";
+    ctx.fillText(`STAGE 1 · ${this.fps} FPS`, infoX + infoW / 2, badgeY + badgeH / 2 + 1);
   }
 
   _drawPointerReticle(ctx) {
     const { pointer } = this.input;
+    const { COLORS } = this.config;
     if (!pointer.inside) return;
 
-    const r = pointer.down ? 10 : 14;
+    const r = pointer.down ? 9 : 13;
     ctx.save();
     ctx.translate(pointer.x, pointer.y);
-    ctx.strokeStyle = pointer.down
-      ? "rgba(251, 191, 36, 0.85)"
-      : "rgba(56, 189, 248, 0.55)";
-    ctx.lineWidth = 1.5;
 
+    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = COLORS.ink;
+    ctx.beginPath();
+    ctx.arc(0, 0, r + 1.5, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = pointer.down ? COLORS.swatches[2] : COLORS.swatches[0];
     ctx.beginPath();
     ctx.arc(0, 0, r, 0, Math.PI * 2);
     ctx.stroke();
 
     ctx.beginPath();
-    ctx.arc(0, 0, 2.5, 0, Math.PI * 2);
-    ctx.fillStyle = pointer.down ? "#fbbf24" : "#38bdf8";
+    ctx.arc(0, 0, 3, 0, Math.PI * 2);
+    ctx.fillStyle = pointer.down ? COLORS.swatches[2] : COLORS.swatches[0];
     ctx.fill();
     ctx.restore();
   }
