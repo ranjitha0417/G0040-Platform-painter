@@ -31,9 +31,11 @@ window.PlatformPainter.Level = class Level {
       ...m,
       painted: false,
       paintColor: null,
+      paintAnim: 0,
       hovered: false,
     }));
 
+    this.paintSplashes = [];
     this.clouds = this._createClouds();
   }
 
@@ -78,6 +80,37 @@ window.PlatformPainter.Level = class Level {
     return this.missingPlatforms.filter((m) => m.painted).length;
   }
 
+  paintSlot(slot, color) {
+    if (!slot) return false;
+    const isNew = !slot.painted;
+    const colorChanged = slot.paintColor !== color;
+    if (!isNew && !colorChanged) return false;
+
+    slot.painted = true;
+    slot.paintColor = color;
+    slot.paintAnim = 1;
+    this._spawnPaintSplash(slot, color);
+    return true;
+  }
+
+  _spawnPaintSplash(slot, color) {
+    const count = 16;
+    for (let i = 0; i < count; i++) {
+      const px = slot.x + Math.random() * slot.w;
+      const py = slot.y + Math.random() * slot.h;
+      this.paintSplashes.push({
+        x: px,
+        y: py,
+        vx: (Math.random() - 0.5) * 190,
+        vy: -50 - Math.random() * 140,
+        size: 4 + Math.floor(Math.random() * 5),
+        color,
+        life: 0.35 + Math.random() * 0.2,
+        maxLife: 0.55,
+      });
+    }
+  }
+
   getSolidRects() {
     const paintedSlots = this.missingPlatforms.filter((m) => m.painted);
     return [this.ground, ...this.platforms, ...paintedSlots];
@@ -92,6 +125,23 @@ window.PlatformPainter.Level = class Level {
       }
     }
 
+    for (const slot of this.missingPlatforms) {
+      if (slot.paintAnim > 0) {
+        slot.paintAnim = Math.max(0, slot.paintAnim - dt * 5.5);
+      }
+    }
+
+    for (let i = this.paintSplashes.length - 1; i >= 0; i--) {
+      const s = this.paintSplashes[i];
+      s.vy += 420 * dt;
+      s.x += s.vx * dt;
+      s.y += s.vy * dt;
+      s.life -= dt;
+      if (s.life <= 0) {
+        this.paintSplashes.splice(i, 1);
+      }
+    }
+
     if (pointer) {
       const hoveredSlot = pointer.inside
         ? this.getPaintableSlotAt(pointer.x, pointer.y)
@@ -102,11 +152,12 @@ window.PlatformPainter.Level = class Level {
     }
   }
 
-  render(ctx, elapsedTime) {
+  render(ctx, elapsedTime, activeColor) {
     this._drawBackground(ctx, elapsedTime);
     this._drawGround(ctx);
     this._drawPlatforms(ctx);
-    this._drawMissingPlatforms(ctx, elapsedTime);
+    this._drawMissingPlatforms(ctx, elapsedTime, activeColor);
+    this._drawPaintSplashes(ctx);
     this._drawBoundaries(ctx);
   }
 
@@ -356,20 +407,40 @@ window.PlatformPainter.Level = class Level {
   /* ------------------------------------------------------------------------
      Missing Platforms: Paintable Blueprint Slots in Level Gaps
      ------------------------------------------------------------------------ */
-  _drawMissingPlatforms(ctx, elapsedTime) {
+  _drawMissingPlatforms(ctx, elapsedTime, activeColor) {
     const { COLORS } = this.config;
+    const previewColor = activeColor || COLORS.swatches[0];
 
     for (const m of this.missingPlatforms) {
       if (m.painted) {
-        this._drawSolidPlatformBlock(ctx, m, m.paintColor || COLORS.swatches[0]);
+        if (m.paintAnim > 0) {
+          const cx = m.x + m.w / 2;
+          const cy = m.y + m.h / 2;
+          const scale = 1 + Math.sin(m.paintAnim * Math.PI) * 0.1;
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.scale(scale, scale);
+          ctx.translate(-cx, -cy);
+          this._drawSolidPlatformBlock(ctx, m, m.paintColor || previewColor);
+          ctx.restore();
+        } else {
+          this._drawSolidPlatformBlock(ctx, m, m.paintColor || previewColor);
+        }
         continue;
       }
 
       const pulse = 0.75 + Math.sin(elapsedTime * 3.2) * 0.25;
 
       // Translucent blueprint fill
-      ctx.fillStyle = m.hovered ? COLORS.slotHoverFill : COLORS.slotFill;
-      ctx.fillRect(m.x, m.y, m.w, m.h);
+      if (m.hovered) {
+        ctx.fillStyle = previewColor;
+        ctx.globalAlpha = 0.28;
+        ctx.fillRect(m.x, m.y, m.w, m.h);
+        ctx.globalAlpha = 1;
+      } else {
+        ctx.fillStyle = COLORS.slotFill;
+        ctx.fillRect(m.x, m.y, m.w, m.h);
+      }
 
       // Animated dashed cartoon outline
       ctx.save();
@@ -382,7 +453,7 @@ window.PlatformPainter.Level = class Level {
 
       // Corner pixel bracket accents
       const b = 6;
-      ctx.fillStyle = m.hovered ? COLORS.swatches[0] : COLORS.ink;
+      ctx.fillStyle = m.hovered ? previewColor : COLORS.ink;
       ctx.globalAlpha = m.hovered ? 0.95 : 0.45 * pulse;
       ctx.fillRect(m.x - 1, m.y - 1, b, 3);
       ctx.fillRect(m.x - 1, m.y - 1, 3, b);
@@ -396,7 +467,7 @@ window.PlatformPainter.Level = class Level {
       // Centered pixel paint-drop icon indicating paintable location
       const cx = Math.round(m.x + m.w / 2);
       const cy = Math.round(m.y + m.h / 2);
-      ctx.fillStyle = m.hovered ? COLORS.swatches[0] : COLORS.slotIcon;
+      ctx.fillStyle = m.hovered ? previewColor : COLORS.slotIcon;
       ctx.globalAlpha = m.hovered ? 1 : 0.65 * pulse;
       ctx.fillRect(cx - 1, cy - 6, 2, 3);
       ctx.fillRect(cx - 3, cy - 3, 6, 4);
@@ -404,7 +475,25 @@ window.PlatformPainter.Level = class Level {
       ctx.fillRect(cx - 2, cy + 5, 4, 2);
 
       ctx.globalAlpha = 1;
+
+      if (m.hovered) {
+        ctx.font = '700 11px "Cascadia Mono", "Consolas", monospace';
+        ctx.textAlign = "center";
+        ctx.textBaseline = "bottom";
+        ctx.fillStyle = COLORS.ink;
+        ctx.fillText("CLICK TO PAINT", cx, m.y - 6);
+      }
     }
+  }
+
+  _drawPaintSplashes(ctx) {
+    for (const s of this.paintSplashes) {
+      const alpha = Math.max(0, s.life / s.maxLife);
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = s.color;
+      ctx.fillRect(Math.round(s.x), Math.round(s.y), s.size, s.size);
+    }
+    ctx.globalAlpha = 1;
   }
 
   _drawSolidPlatformBlock(ctx, p, fill) {

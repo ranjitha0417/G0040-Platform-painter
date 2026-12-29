@@ -18,6 +18,7 @@ window.PlatformPainter.Input = class Input {
       y: config.HEIGHT / 2,
       inside: false,
       down: false,
+      justPressed: false,
     };
 
     this._onKeyDown = this._handleKeyDown.bind(this);
@@ -67,8 +68,15 @@ window.PlatformPainter.Input = class Input {
     return true;
   }
 
+  consumePointerPress() {
+    if (!this.pointer.justPressed) return false;
+    this.pointer.justPressed = false;
+    return true;
+  }
+
   endFrame() {
     this.justPressed.clear();
+    this.pointer.justPressed = false;
   }
 
   _handleKeyDown(event) {
@@ -98,6 +106,7 @@ window.PlatformPainter.Input = class Input {
     this.keys.clear();
     this.justPressed.clear();
     this.pointer.down = false;
+    this.pointer.justPressed = false;
   }
 
   _updatePointerCoords(event) {
@@ -117,9 +126,11 @@ window.PlatformPainter.Input = class Input {
   }
 
   _handlePointerDown(event) {
+    if (event.button !== 0) return;
     this._updatePointerCoords(event);
     this.pointer.inside = true;
     this.pointer.down = true;
+    this.pointer.justPressed = true;
   }
 
   _handlePointerUp() {

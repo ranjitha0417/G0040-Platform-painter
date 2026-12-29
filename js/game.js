@@ -18,6 +18,10 @@ window.PlatformPainter.Game = class Game {
     this.running = false;
     this.rafId = null;
 
+    this.activeColorIndex = 0;
+    this.activeColor = config.COLORS.swatches[0];
+    this.paletteButtons = this._createPaletteButtons();
+
     this.lastTime = 0;
     this.elapsedTime = 0;
     this._accumulator = 0;
@@ -30,6 +34,86 @@ window.PlatformPainter.Game = class Game {
 
     this.resize();
     window.addEventListener("resize", this._onResize);
+  }
+
+  _createPaletteButtons() {
+    const { WIDTH, COLORS } = this.config;
+    const { top } = this.level.getBounds();
+    const size = 26;
+    const gap = 10;
+    const count = COLORS.swatches.length;
+    const totalW = count * size + (count - 1) * gap;
+    const startX = Math.round((WIDTH - totalW) / 2);
+    const y = top + 20;
+
+    return COLORS.swatches.map((color, idx) => ({
+      index: idx,
+      color,
+      x: startX + idx * (size + gap),
+      y,
+      w: size,
+      h: size,
+    }));
+  }
+
+  _setActiveColor(index) {
+    const swatches = this.config.COLORS.swatches;
+    if (index < 0 || index >= swatches.length) return;
+    this.activeColorIndex = index;
+    this.activeColor = swatches[index];
+    this.player.activeBrushColor = this.activeColor;
+  }
+
+  _handlePaintingInput() {
+    // Keyboard 1-4 quick color switch
+    for (let i = 0; i < this.paletteButtons.length; i++) {
+      if (this.input.consumePressed(`Digit${i + 1}`)) {
+        this._setActiveColor(i);
+      }
+    }
+
+    const { pointer } = this.input;
+    if (!pointer.inside) return;
+
+    const clicked = this.input.consumePointerPress();
+
+    // Check HUD palette click first
+    if (clicked) {
+      for (const btn of this.paletteButtons) {
+        if (
+          pointer.x >= btn.x - 4 &&
+          pointer.x <= btn.x + btn.w + 4 &&
+          pointer.y >= btn.y - 4 &&
+          pointer.y <= btn.y + btn.h + 4
+        ) {
+          this._setActiveColor(btn.index);
+          return;
+        }
+      }
+    }
+
+    // Paint missing platform slot on click or drag
+    if (clicked || pointer.down) {
+      const slot = this.level.getPaintableSlotAt(pointer.x, pointer.y);
+      if (slot && this.level.paintSlot(slot, this.activeColor)) {
+        this._resolvePlayerOverlapOnPaint(slot);
+      }
+    }
+  }
+
+  _resolvePlayerOverlapOnPaint(slot) {
+    const p = this.player;
+    const overlaps =
+      p.x < slot.x + slot.w &&
+      p.x + p.width > slot.x &&
+      p.y < slot.y + slot.h &&
+      p.y + p.height > slot.y;
+
+    if (overlaps) {
+      p.y = slot.y - p.height;
+      p.vy = 0;
+      p.onGround = true;
+    }
   }
 
   /**
@@ -99,6 +183,7 @@ window.PlatformPainter.Game = class Game {
       this._fpsTimer = 0;
     }
 
+    this._handlePaintingInput();
     this.level.update(dt, this.input.pointer);
     this.camera.update(dt);
 
@@ -125,7 +210,7 @@ window.PlatformPainter.Game = class Game {
     // Disable smoothing for crisp pixel/cartoon edges
     ctx.imageSmoothingEnabled = false;
 
-    this.level.render(ctx, this.elapsedTime);
+    this.level.render(ctx, this.elapsedTime, this.activeColor);
     this.player.render(ctx);
     this._drawHud(ctx);
     this._drawPointerReticle(ctx);
@@ -181,6 +266,30 @@ window.PlatformPainter.Game = class Game {
       infoX + infoW / 2,
       badgeY + badgeH / 2 + 1
     );
+
+    // Top-center brush color palette
+    const firstBtn = this.paletteButtons[0];
+    const lastBtn = this.paletteButtons[this.paletteButtons.length - 1];
+    const barPadX = 12;
+    const barX = firstBtn.x - barPadX;
+    const barW = lastBtn.x + lastBtn.w - firstBtn.x + barPadX * 2;
+
+    ctx.fillStyle = COLORS.hudBg;
+    this._roundRect(ctx, barX, badgeY, barW, badgeH, 8);
+    ctx.fill();
+    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = COLORS.ink;
+    ctx.stroke();
+
+    for (const btn of this.paletteButtons) {
+      const isSelected = btn.index === this.activeColorIndex;
+      ctx.fillStyle = btn.color;
+      ctx.fillRect(btn.x, btn.y, btn.w, btn.h);
+
+      ctx.lineWidth = isSelected ? 3 : 2;
+      ctx.strokeStyle = isSelected ? "#ffffff" : COLORS.ink;
+      ctx.strokeRect(btn.x, btn.y, btn.w, btn.h);
+    }
   }
 
   _drawPointerReticle(ctx) {
@@ -199,14 +308,14 @@ window.PlatformPainter.Game = class Game {
     ctx.stroke();
 
     ctx.lineWidth = 2;
-    ctx.strokeStyle = pointer.down ? COLORS.swatches[2] : COLORS.swatches[0];
+    ctx.strokeStyle = this.activeColor;
     ctx.beginPath();
     ctx.arc(0, 0, r, 0, Math.PI * 2);
     ctx.stroke();
 
     ctx.beginPath();
     ctx.arc(0, 0, 3, 0, Math.PI * 2);
-    ctx.fillStyle = pointer.down ? COLORS.swatches[2] : COLORS.swatches[0];
+    ctx.fillStyle = this.activeColor;
     ctx.fill();
     ctx.restore();
   }
