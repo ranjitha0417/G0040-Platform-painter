@@ -108,9 +108,33 @@ window.PlatformPainter.CONFIG = Object.freeze({
   ]),
 
   TUTORIAL_SIGNS: Object.freeze([
-    { x: 130, y: 624, title: "MOVE & JUMP", body: "A / D + SPACE" },
-    { x: 280, y: 520, title: "PAINT GAPS", body: "CLICK DASHED SLOTS" },
-    { x: 1120, y: 315, title: "ALMOST THERE", body: "BRIDGE TO GOAL" },
+    { x: 115, y: 624, title: "MOVE & JUMP", body: "A/D + SPACE" },
+    { x: 280, y: 520, title: "PAINT GAPS", body: "CLICK DASHED SLOT" },
+    { x: 720, y: 425, title: "WATCH INK", body: "-25 INK / BLOCK" },
+    { x: 1120, y: 315, title: "REACH GOAL", body: "PRESS R TO RESET" },
+  ]),
+
+  TUTORIAL_STEPS: Object.freeze([
+    {
+      id: "move",
+      title: "1/4 · MOVEMENT",
+      message: "Press A / D or Left / Right Arrow keys to move across the floor.",
+    },
+    {
+      id: "jump",
+      title: "2/4 · JUMPING",
+      message: "Press SPACE, W, or Up Arrow to jump onto safe platforms.",
+    },
+    {
+      id: "paint",
+      title: "3/4 · PAINTING",
+      message: "Click any dashed gap slot with your mouse to paint a solid platform!",
+    },
+    {
+      id: "ink",
+      title: "4/4 · INK MANAGEMENT",
+      message: "Each platform costs 25 Ink (top-left meter). Reach GOAL — press R to reset!",
+    },
   ]),
 
   EXIT_POINT: Object.freeze({

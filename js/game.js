@@ -24,6 +24,9 @@ window.PlatformPainter.Game = class Game {
     this.maxInk = config.INK.max;
     this.inkWarningTimer = 0;
     this.blockedFlashTimer = 0;
+    this.tutorialStepIndex = 0;
+    this._tutorialStepTimer = 0;
+    this.tutorialDismissed = false;
     this.paletteButtons = this._createPaletteButtons();
 
     this.lastTime = 0;
@@ -82,6 +85,40 @@ window.PlatformPainter.Game = class Game {
     this.player.onGround = false;
     this.player.state = pCfg.STATES.IDLE;
     this.state = this.config.STATES.PLAYING;
+    this.tutorialStepIndex = 0;
+    this._tutorialStepTimer = 0;
+  }
+
+  _updateTutorial(dt) {
+    if (this.input.consumePressed("Tab")) {
+      this.tutorialDismissed = !this.tutorialDismissed;
+    }
+
+    const steps = this.config.TUTORIAL_STEPS;
+    if (!steps || this.tutorialStepIndex >= steps.length) return;
+
+    const current = steps[this.tutorialStepIndex];
+    const paintedCount = this.level.getPaintedSlotCount();
+
+    if (current.id === "move") {
+      if (Math.abs(this.player.vx) > 40) {
+        this._tutorialStepTimer += dt;
+      }
+      if (this._tutorialStepTimer >= 0.25) {
+        this.tutorialStepIndex = 1;
+        this._tutorialStepTimer = 0;
+      }
+    } else if (current.id === "jump") {
+      if (!this.player.onGround && this.player.vy < -50) {
+        this.tutorialStepIndex = 2;
+        this._tutorialStepTimer = 0;
+      }
+    } else if (current.id === "paint") {
+      if (paintedCount >= 1) {
+        this.tutorialStepIndex = 3;
+        this._tutorialStepTimer = 0;
+      }
+    }
   }
 
   _handlePaintingInput() {
@@ -256,6 +293,7 @@ window.PlatformPainter.Game = class Game {
     }
 
     this._handlePaintingInput();
+    this._updateTutorial(dt);
     this.level.update(dt, this.input.pointer);
     this.camera.update(dt);
 
@@ -382,6 +420,62 @@ window.PlatformPainter.Game = class Game {
 
     // Ink meter pill below top-left title badge
     this._drawInkHud(ctx, badgeX, badgeY + badgeH + 8, badgeW);
+
+    // Bottom-center tutorial banner inside the ground strip
+    if (!this.tutorialDismissed && this.state === this.config.STATES.PLAYING) {
+      this._drawTutorialBanner(ctx);
+    }
+  }
+
+  _drawTutorialBanner(ctx) {
+    const { WIDTH, COLORS, TUTORIAL_STEPS } = this.config;
+    if (!TUTORIAL_STEPS || TUTORIAL_STEPS.length === 0) return;
+
+    const step = TUTORIAL_STEPS[Math.min(this.tutorialStepIndex, TUTORIAL_STEPS.length - 1)];
+    const boxW = 730;
+    const boxH = 56;
+    const boxX = Math.round((WIDTH - boxW) / 2);
+    const boxY = 644;
+
+    ctx.fillStyle = COLORS.hudBg;
+    this._roundRect(ctx, boxX, boxY, boxW, boxH, 10);
+    ctx.fill();
+    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = COLORS.ink;
+    ctx.stroke();
+
+    // Left accent bar in active brush color
+    ctx.fillStyle = this.activeColor;
+    ctx.fillRect(boxX + 10, boxY + 10, 6, boxH - 20);
+
+    // Step title & message
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.font = '800 12px "Cascadia Mono", "Consolas", monospace';
+    ctx.fillStyle = this.activeColor;
+    ctx.fillText(step.title, boxX + 26, boxY + 18);
+
+    ctx.font = '600 14px "Segoe UI", system-ui, sans-serif';
+    ctx.fillStyle = COLORS.hudText;
+    ctx.fillText(step.message, boxX + 26, boxY + 38);
+
+    // Step progress dots on the right
+    const dotStartX = boxX + boxW - 76;
+    for (let i = 0; i < TUTORIAL_STEPS.length; i++) {
+      const done = i < this.tutorialStepIndex;
+      const active = i === this.tutorialStepIndex;
+      ctx.fillStyle = done
+        ? "#34d399"
+        : active
+        ? this.activeColor
+        : "rgba(148, 163, 184, 0.35)";
+      ctx.fillRect(dotStartX + i * 14, boxY + 16, 8, 8);
+    }
+
+    ctx.textAlign = "right";
+    ctx.font = '600 10px "Cascadia Mono", "Consolas", monospace';
+    ctx.fillStyle = COLORS.hudMuted;
+    ctx.fillText("TAB: HIDE", boxX + boxW - 14, boxY + 42);
   }
 
   _drawWinOverlay(ctx) {

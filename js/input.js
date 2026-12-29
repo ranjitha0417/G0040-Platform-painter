@@ -86,6 +86,7 @@ window.PlatformPainter.Input = class Input {
       "ArrowLeft",
       "ArrowRight",
       "Space",
+      "Tab",
     ]);
 
     if (blockedKeys.has(event.code)) {
