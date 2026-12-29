@@ -432,7 +432,7 @@ window.PlatformPainter.Game = class Game {
     // Top-right level name, paintable gaps & FPS pill
     const totalGaps = this.level.getMissingPlatforms().length;
     const paintedGaps = this.level.getPaintedSlotCount();
-    const infoW = 360;
+    const infoW = 385;
     const infoX = WIDTH - left - 16 - infoW;
     ctx.fillStyle = COLORS.hudBg;
     this._roundRect(ctx, infoX, badgeY, infoW, badgeH, 8);
@@ -560,9 +560,13 @@ window.PlatformPainter.Game = class Game {
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
 
-    ctx.font = '800 32px "Segoe UI", system-ui, sans-serif';
-    ctx.fillStyle = "#34d399";
-    ctx.fillText(`LEVEL ${levelNum} COMPLETE!`, WIDTH / 2, cardY + 46);
+    ctx.font = '800 30px "Segoe UI", system-ui, sans-serif';
+    ctx.fillStyle = hasNext ? "#34d399" : "#fbbf24";
+    ctx.fillText(
+      hasNext ? `LEVEL ${levelNum} COMPLETE!` : "MASTER PAINTER! ALL CLEAR!",
+      WIDTH / 2,
+      cardY + 46
+    );
 
     ctx.font = '600 14px "Segoe UI", system-ui, sans-serif';
     ctx.fillStyle = COLORS.hudMuted;
@@ -580,8 +584,8 @@ window.PlatformPainter.Game = class Game {
     ctx.fillStyle = "#fbbf24";
     ctx.fillText(
       hasNext
-        ? "Enter / Click: Next Level (Level 2)  ·  R: Replay"
-        : "Enter / Click: Play Again (Level 1)  ·  R: Replay",
+        ? `Enter / Click: Next Level (Level ${levelNum + 1})  ·  R: Replay`
+        : "Enter / Click: New Game (Level 1)  ·  R: Replay",
       WIDTH / 2,
       cardY + 160
     );

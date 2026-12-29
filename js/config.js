@@ -145,6 +145,37 @@ window.PlatformPainter.CONFIG = Object.freeze({
       ],
       exitPoint: { x: 125, y: 100, w: 44, h: 60 },
     },
+    {
+      id: 3,
+      name: "LVL 3: MASTER PAINTER",
+      inkMax: 125,
+      platforms: [
+        { id: "p1", x: 115, y: 530, w: 95, h: 24 },
+        { id: "p2", x: 540, y: 455, w: 90, h: 24 },
+        { id: "p3", x: 1085, y: 365, w: 95, h: 24 },
+        { id: "p4", x: 685, y: 270, w: 90, h: 24 },
+        { id: "p5", x: 245, y: 225, w: 90, h: 24 },
+        { id: "p6", x: 585, y: 145, w: 110, h: 26 },
+      ],
+      missingPlatforms: [
+        { id: "m1", x: 285, y: 495, w: 165, h: 24, label: "Lower Gauntlet" },
+        { id: "m2", x: 730, y: 410, w: 170, h: 24, label: "Rising Ascent" },
+        { id: "m3", x: 880, y: 300, w: 145, h: 24, label: "Switchback Step" },
+        { id: "m4", x: 425, y: 245, w: 165, h: 24, label: "High Crossing" },
+        { id: "m5", x: 400, y: 165, w: 130, h: 24, label: "Final Leap" },
+        { id: "m6", x: 430, y: 355, w: 140, h: 24, label: "Alt Mid Bridge" },
+      ],
+      hazards: [
+        { id: "h1", x: 420, y: 590, w: 32, h: 32, minX: 220, maxX: 1080, speed: 210, axis: "x" },
+        { id: "h2", x: 680, y: 340, w: 30, h: 30, minY: 295, maxY: 445, speed: 135, axis: "y" },
+        { id: "h3", x: 840, y: 195, w: 30, h: 30, minY: 165, maxY: 290, speed: 130, axis: "y" },
+        { id: "h4", x: 380, y: 114, w: 28, h: 28, minX: 315, maxX: 555, speed: 150, axis: "x" },
+      ],
+      tutorialSigns: [
+        { x: 95, y: 624, title: "MASTER PAINTER", body: "125 INK · NARROW LEDGES" },
+      ],
+      exitPoint: { x: 618, y: 85, w: 44, h: 60 },
+    },
   ]),
 
   TUTORIAL_STEPS: Object.freeze([
