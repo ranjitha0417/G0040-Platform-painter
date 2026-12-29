@@ -35,6 +35,8 @@ window.PlatformPainter.Level = class Level {
       hovered: false,
     }));
 
+    this.tutorialSigns = config.TUTORIAL_SIGNS || [];
+    this.exitPoint = { ...config.EXIT_POINT };
     this.paintSplashes = [];
     this.clouds = this._createClouds();
   }
@@ -130,6 +132,35 @@ window.PlatformPainter.Level = class Level {
     }
   }
 
+  getExitPoint() {
+    return this.exitPoint;
+  }
+
+  checkExitReached(player) {
+    return this._rectsOverlap(
+      { x: player.x, y: player.y, w: player.width, h: player.height },
+      this.exitPoint
+    );
+  }
+
+  triggerGoalConfetti() {
+    const { COLORS } = this.config;
+    const ex = this.exitPoint;
+    for (let i = 0; i < 36; i++) {
+      const color = COLORS.swatches[i % COLORS.swatches.length];
+      this.paintSplashes.push({
+        x: ex.x + ex.w / 2,
+        y: ex.y + ex.h / 2,
+        vx: (Math.random() - 0.5) * 320,
+        vy: -120 - Math.random() * 220,
+        size: 5 + Math.floor(Math.random() * 5),
+        color,
+        life: 0.7 + Math.random() * 0.45,
+        maxLife: 1.15,
+      });
+    }
+  }
+
   getSolidRects() {
     const paintedSlots = this.missingPlatforms.filter((m) => m.painted);
     return [this.ground, ...this.platforms, ...paintedSlots];
@@ -174,8 +205,10 @@ window.PlatformPainter.Level = class Level {
   render(ctx, elapsedTime, activeColor, hasEnoughInk = true) {
     this._drawBackground(ctx, elapsedTime);
     this._drawGround(ctx);
+    this._drawTutorialSigns(ctx);
     this._drawPlatforms(ctx);
     this._drawMissingPlatforms(ctx, elapsedTime, activeColor, hasEnoughInk);
+    this._drawExitPoint(ctx, elapsedTime);
     this._drawPaintSplashes(ctx);
     this._drawBoundaries(ctx);
   }
@@ -545,6 +578,95 @@ window.PlatformPainter.Level = class Level {
     ctx.lineWidth = 3;
     ctx.strokeStyle = COLORS.ink;
     ctx.strokeRect(p.x + 1.5, p.y + 1.5, p.w - 3, p.h - 3);
+  }
+
+  /* ------------------------------------------------------------------------
+     Tutorial Signposts & Level Exit Portal
+     ------------------------------------------------------------------------ */
+  _drawTutorialSigns(ctx) {
+    const { COLORS } = this.config;
+
+    for (const sign of this.tutorialSigns) {
+      const boardW = 148;
+      const boardH = 40;
+      const boardX = Math.round(sign.x - boardW / 2);
+      const boardY = Math.round(sign.y - boardH - 14);
+
+      // Wooden post
+      ctx.fillStyle = "#78350f";
+      ctx.fillRect(sign.x - 4, boardY + boardH, 8, 14);
+      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = COLORS.ink;
+      ctx.strokeRect(sign.x - 4, boardY + boardH, 8, 14);
+
+      // Signboard
+      ctx.fillStyle = "#fef3c7";
+      ctx.fillRect(boardX, boardY, boardW, boardH);
+      ctx.fillStyle = "#fde68a";
+      ctx.fillRect(boardX + 2, boardY + boardH - 8, boardW - 4, 6);
+      ctx.strokeRect(boardX, boardY, boardW, boardH);
+
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = COLORS.ink;
+      ctx.font = '800 11px "Segoe UI", system-ui, sans-serif';
+      ctx.fillText(sign.title, sign.x, boardY + 13);
+
+      ctx.fillStyle = "#475569";
+      ctx.font = '700 10px "Cascadia Mono", "Consolas", monospace';
+      ctx.fillText(sign.body, sign.x, boardY + 28);
+    }
+  }
+
+  _drawExitPoint(ctx, elapsedTime) {
+    const { COLORS } = this.config;
+    const ex = this.exitPoint;
+    const cx = ex.x + ex.w / 2;
+    const cy = ex.y + ex.h / 2;
+    const bob = Math.sin(elapsedTime * 3.5) * 3;
+
+    // Soft glowing aura behind exit arch
+    ctx.fillStyle = "rgba(52, 211, 153, 0.25)";
+    ctx.beginPath();
+    ctx.arc(cx, cy, 38 + Math.sin(elapsedTime * 4) * 3, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Outer wooden/inked arch frame
+    ctx.fillStyle = "#fbbf24";
+    ctx.fillRect(ex.x, ex.y + 12, ex.w, ex.h - 12);
+    ctx.beginPath();
+    ctx.arc(cx, ex.y + 14, ex.w / 2, Math.PI, 0);
+    ctx.fill();
+
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = COLORS.ink;
+    ctx.strokeRect(ex.x + 1.5, ex.y + 12, ex.w - 3, ex.h - 13.5);
+
+    // Swirling paint portal core
+    const innerPad = 7;
+    ctx.fillStyle = "#0f172a";
+    ctx.fillRect(ex.x + innerPad, ex.y + 16, ex.w - innerPad * 2, ex.h - 18);
+
+    const swirlColor =
+      COLORS.swatches[Math.floor(elapsedTime * 2) % COLORS.swatches.length];
+    ctx.fillStyle = swirlColor;
+    ctx.beginPath();
+    ctx.arc(cx, cy + 5, 10 + Math.sin(elapsedTime * 6) * 2, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath();
+    ctx.arc(cx - 2, cy + 3, 4, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Floating GOAL badge above the arch
+    ctx.font = '800 12px "Cascadia Mono", "Consolas", monospace';
+    ctx.textAlign = "center";
+    ctx.textBaseline = "bottom";
+    ctx.fillStyle = COLORS.ink;
+    ctx.fillText("GOAL", cx + 1, ex.y - 7 + bob);
+    ctx.fillStyle = "#34d399";
+    ctx.fillText("GOAL", cx, ex.y - 8 + bob);
   }
 
   /* ------------------------------------------------------------------------

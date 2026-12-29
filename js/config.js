@@ -89,24 +89,36 @@ window.PlatformPainter.CONFIG = Object.freeze({
     hudMuted: "#cbd5e1",
   }),
 
-  // Default Stage 1 solid platform layout (x, y, width, height)
+  // Level 1: "The First Brush" — safe platforms, simple gaps, tutorial & exit
+  LEVEL_NAME: "LVL 1: THE FIRST BRUSH",
+
   PLATFORMS: Object.freeze([
-    { id: "p1", x: 76, y: 505, w: 175, h: 28 },
-    { id: "p2", x: 1029, y: 505, w: 175, h: 28 },
-    { id: "p3", x: 490, y: 425, w: 300, h: 28 },
-    { id: "p4", x: 135, y: 315, w: 190, h: 28 },
-    { id: "p5", x: 955, y: 315, w: 190, h: 28 },
-    { id: "p6", x: 525, y: 190, w: 230, h: 28 },
+    { id: "p1", x: 185, y: 520, w: 190, h: 28 },
+    { id: "p2", x: 615, y: 425, w: 210, h: 28 },
+    { id: "p3", x: 1025, y: 315, w: 190, h: 28 },
+    { id: "p4", x: 520, y: 195, w: 250, h: 28 },
   ]),
 
-  // Intentional platform gaps where missing platforms can be painted into existence
+  // Simple, structured gaps leading from start to the exit platform
   MISSING_PLATFORMS: Object.freeze([
-    { id: "m1", x: 295, y: 465, w: 150, h: 26, label: "Lower-Left Gap" },
-    { id: "m2", x: 835, y: 465, w: 150, h: 26, label: "Lower-Right Gap" },
-    { id: "m3", x: 365, y: 355, w: 140, h: 26, label: "Mid-Left Gap" },
-    { id: "m4", x: 775, y: 355, w: 140, h: 26, label: "Mid-Right Gap" },
-    { id: "m5", x: 560, y: 265, w: 160, h: 26, label: "Upper-Center Gap" },
+    { id: "m1", x: 420, y: 470, w: 150, h: 26, label: "First Gap" },
+    { id: "m2", x: 855, y: 368, w: 145, h: 26, label: "Second Gap" },
+    { id: "m3", x: 815, y: 248, w: 160, h: 26, label: "Final Gap" },
+    { id: "m4", x: 565, y: 310, w: 145, h: 26, label: "Shortcut Gap" },
   ]),
+
+  TUTORIAL_SIGNS: Object.freeze([
+    { x: 130, y: 624, title: "MOVE & JUMP", body: "A / D + SPACE" },
+    { x: 280, y: 520, title: "PAINT GAPS", body: "CLICK DASHED SLOTS" },
+    { x: 1120, y: 315, title: "ALMOST THERE", body: "BRIDGE TO GOAL" },
+  ]),
+
+  EXIT_POINT: Object.freeze({
+    x: 623,
+    y: 135,
+    w: 44,
+    h: 60,
+  }),
 
   // Player character configuration
   PLAYER: Object.freeze({
@@ -146,5 +158,6 @@ window.PlatformPainter.CONFIG = Object.freeze({
     READY: "ready",
     PLAYING: "playing",
     PAUSED: "paused",
+    WON: "won",
   }),
 });
